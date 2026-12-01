@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 LONGITUD_MAXIMA_NOMBRE = 50
 
+
 @dataclass
 class TipoDoc:
     nombre: str
@@ -14,4 +15,3 @@ class TipoDoc:
             raise ValueError("El nombre del tipo de documento es obligatorio.")
         if len(self.nombre) > LONGITUD_MAXIMA_NOMBRE:
             raise ValueError(f"El nombre no puede superar {LONGITUD_MAXIMA_NOMBRE} caracteres.")
-
