@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from registerdoc.ui.aplicacion import Aplicacion
 
 # PANTALLA TEMPORAL: sirve solo para comprobar a ojo el cambio de pantallas y los cuadros de
-# error. Se elimina en el sub-paso 5.3, cuando llegue la primera pantalla real.
+# error. Se elimina en el sub-paso 5.6, cuando llegue la pantalla de inicio.
 
 
 class PantallaPrueba(Pantalla):
@@ -24,6 +24,15 @@ class PantallaPrueba(Pantalla):
         ttk.Label(self, text=f"Base de datos lista (version {version}).").pack(
             anchor="w", pady=(8, 0)
         )
+        sesion = app.contexto.sesion
+        if sesion is None:
+            texto_sesion = "Sin sesión."
+        else:
+            cambiar = "sí" if sesion.debe_cambiar_clave else "no"
+            texto_sesion = (
+                f"Sesión: {sesion.username} ({sesion.rol.name}). Debe cambiar clave: {cambiar}."
+            )
+        ttk.Label(self, text=texto_sesion).pack(anchor="w", pady=(8, 0))
         ttk.Button(self, text="Ir a la otra pantalla", command=self._cambiar).pack(
             anchor="w", pady=(24, 0)
         )

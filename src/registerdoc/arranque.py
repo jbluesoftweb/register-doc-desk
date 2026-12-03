@@ -18,7 +18,7 @@ def main() -> int:
     from registerdoc.ui.aplicacion import Aplicacion
     from registerdoc.ui.contexto import Contexto
     from registerdoc.ui.pantallas.configuracion_inicial import PantallaConfiguracionInicial
-    from registerdoc.ui.pantallas.prueba import PantallaPrueba
+    from registerdoc.ui.pantallas.login import PantallaLogin
 
     configurar_registro(carpeta_datos())
     conexion = preparar_base_datos()
@@ -28,7 +28,7 @@ def main() -> int:
         if contexto.configuracion.requiere_configuracion_inicial():
             aplicacion.mostrar(PantallaConfiguracionInicial)
         else:
-            aplicacion.mostrar(PantallaPrueba)  # provisional: el inicio de sesion llega en el 5.4
+            aplicacion.mostrar(PantallaLogin)
         aplicacion.mainloop()
     finally:
         conexion.close()

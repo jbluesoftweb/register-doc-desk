@@ -4,8 +4,9 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 from typing import TYPE_CHECKING
 
+from registerdoc.ui.formulario import agregar_campo
 from registerdoc.ui.pantalla import Pantalla
-from registerdoc.ui.pantallas.prueba import PantallaPrueba
+from registerdoc.ui.pantallas.login import PantallaLogin
 
 if TYPE_CHECKING:
     from registerdoc.ui.aplicacion import Aplicacion
@@ -43,12 +44,10 @@ class PantallaConfiguracionInicial(Pantalla):
         formulario = ttk.Frame(self)
         formulario.pack()
         self._entradas = [
-            self._agregar_campo(formulario, 0, "Usuario", self._usuario, AYUDA_USUARIO),
-            self._agregar_campo(formulario, 2, "Nombre completo", self._nombre, ""),
-            self._agregar_campo(formulario, 4, "Clave", self._clave, AYUDA_CLAVE, secreto=True),
-            self._agregar_campo(
-                formulario, 6, "Confirmar clave", self._confirmacion, "", secreto=True
-            ),
+            agregar_campo(formulario, 0, "Usuario", self._usuario, AYUDA_USUARIO),
+            agregar_campo(formulario, 2, "Nombre completo", self._nombre, ""),
+            agregar_campo(formulario, 4, "Clave", self._clave, AYUDA_CLAVE, secreto=True),
+            agregar_campo(formulario, 6, "Confirmar clave", self._confirmacion, "", secreto=True),
         ]
         for entrada in self._entradas:
             entrada.bind("<Return>", lambda _evento: self._guardar())
@@ -60,26 +59,6 @@ class PantallaConfiguracionInicial(Pantalla):
             foreground="gray40",
         ).pack()
         self._entradas[0].focus_set()
-
-    def _agregar_campo(
-        self,
-        formulario: ttk.Frame,
-        fila: int,
-        etiqueta: str,
-        variable: tk.StringVar,
-        ayuda: str,
-        secreto: bool = False,
-    ) -> ttk.Entry:
-        ttk.Label(formulario, text=etiqueta).grid(row=fila, column=0, sticky="e", padx=(0, 12))
-        entrada = ttk.Entry(
-            formulario, textvariable=variable, width=36, show="•" if secreto else ""
-        )
-        entrada.grid(row=fila, column=1, sticky="ew", pady=(8, 0))
-        if ayuda:
-            ttk.Label(formulario, text=ayuda, foreground="gray40").grid(
-                row=fila + 1, column=1, sticky="w"
-            )
-        return entrada
 
     def _guardar(self) -> None:
         try:
@@ -102,4 +81,4 @@ class PantallaConfiguracionInicial(Pantalla):
             "El usuario SISTEMAS fue creado correctamente.",
             parent=self.app,
         )
-        self.app.mostrar(PantallaPrueba)
+        self.app.mostrar(PantallaLogin)
