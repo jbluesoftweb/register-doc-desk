@@ -1,5 +1,6 @@
 import math
 import sqlite3
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -20,9 +21,15 @@ ORDER BY fecha_hora DESC, id DESC
 LIMIT ? OFFSET ?
 """
 CONTAR = "SELECT COUNT(*) FROM bitacora_acceso"
-CONTAR_FALLIDOS_DESDE = """
-SELECT COUNT(*) FROM bitacora_acceso
-WHERE username_intentado = ? AND evento = ? AND fecha_hora >= ?
+ULTIMO_EVENTO = """
+SELECT id, usuario_id, username_intentado, evento, fecha_hora
+FROM bitacora_acceso
+WHERE username_intentado = ?"""
+ULTIMOS_FALLIDOS = """
+SELECT fecha_hora FROM bitacora_acceso
+WHERE username_intentado = ? AND evento = ? AND (? IS NULL OR id > ?)
+ORDER BY id DESC
+LIMIT ?
 """
 
 
@@ -92,10 +99,34 @@ class BitacoraRepositorio:
     def contar(self) -> int:
         return self._conexion.execute(CONTAR).fetchone()[0]
 
-    def contar_fallidos_desde(self, username: str, desde: datetime) -> int:
-        """Cuenta los LOGIN_FALLIDO de un usuario desde un momento dado (incluido)."""
+    def ultimos_fallidos(
+        self, username: str, cantidad: int, despues_del_evento: int | None = None
+    ) -> list[datetime]:
+        """Horas de los ultimos LOGIN_FALLIDO de un usuario, del mas reciente al mas antiguo.
+
+        Con `despues_del_evento` (un id de la bitacora), solo los registrados despues de ese
+        evento. Se ordena por id y no por hora: el id siempre refleja el orden real.
+        """
         normalizado = username.strip().lower()
-        return self._conexion.execute(
-            CONTAR_FALLIDOS_DESDE,
-            (normalizado, TipoEvento.LOGIN_FALLIDO.value, _momento_a_texto(desde)),
-        ).fetchone()[0]
+        filas = self._conexion.execute(
+            ULTIMOS_FALLIDOS,
+            (
+                normalizado,
+                TipoEvento.LOGIN_FALLIDO.value,
+                despues_del_evento,
+                despues_del_evento,
+                cantidad,
+            ),
+        )
+        return [datetime.fromisoformat(fila["fecha_hora"]) for fila in filas]
+
+    def ultimo_evento(self, username: str, tipos: Collection[TipoEvento]) -> EventoAcceso | None:
+        """Evento mas reciente de un usuario entre los `tipos` dados, o None si no hay."""
+        if len(tipos) == 0:
+            return None
+        normalizado = username.strip().lower()
+        marcadores = ", ".join("?" for _ in tipos)
+        consulta = ULTIMO_EVENTO + f" AND evento IN ({marcadores}) ORDER BY id DESC LIMIT 1"
+        parametros = (normalizado, *(tipo.value for tipo in tipos))
+        fila = self._conexion.execute(consulta, parametros).fetchone()
+        return None if fila is None else _a_entidad(fila)

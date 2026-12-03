@@ -117,22 +117,46 @@ def test_contar_cuenta_todos_los_eventos(repo):
     assert repo.contar() == 2
 
 
-def test_contar_fallidos_desde_cuenta_solo_fallos_del_usuario_dentro_de_la_ventana(repo):
-    repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "ana", minutos=-30))  # fuera de la ventana
+def test_ultimos_fallidos_devuelve_los_mas_recientes_de_ese_usuario_primero(repo):
     repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "ana", minutos=1))
     repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "ana", minutos=2))
-    repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "beto", minutos=2))  # otro usuario
-    repo.registrar(evento(TipoEvento.LOGIN_OK, "ana", minutos=3))  # otro tipo de evento
+    repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "ana", minutos=3))
+    repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "beto", minutos=9))  # otro usuario
+    repo.registrar(evento(TipoEvento.LOGIN_OK, "ana", minutos=8))  # otro tipo de evento
 
-    assert repo.contar_fallidos_desde("ana", BASE) == 2
-    assert repo.contar_fallidos_desde("beto", BASE) == 1
-    assert repo.contar_fallidos_desde("nadie", BASE) == 0
+    assert repo.ultimos_fallidos("ana", cantidad=10) == [
+        BASE + timedelta(minutes=3),
+        BASE + timedelta(minutes=2),
+        BASE + timedelta(minutes=1),
+    ]
+    assert repo.ultimos_fallidos("ana", cantidad=2) == [
+        BASE + timedelta(minutes=3),
+        BASE + timedelta(minutes=2),
+    ]
+    assert repo.ultimos_fallidos("nadie", cantidad=5) == []
 
 
-def test_contar_fallidos_incluye_el_instante_exacto_y_normaliza_el_username(repo):
-    repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "ana", minutos=0))
-    assert repo.contar_fallidos_desde("  ANA ", BASE) == 1
-    assert repo.contar_fallidos_desde("ana", BASE + timedelta(microseconds=1)) == 0
+def test_ultimos_fallidos_despues_de_un_evento_usa_el_orden_real_aunque_la_hora_sea_igual(repo):
+    repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "ana"))
+    corte = repo.registrar(evento(TipoEvento.LOGIN_OK, "ana"))  # misma hora que todo lo demas
+    repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "ana"))
+    repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "ana"))
+
+    assert len(repo.ultimos_fallidos("  ANA ", cantidad=10)) == 3
+    assert len(repo.ultimos_fallidos("ana", cantidad=10, despues_del_evento=corte.id)) == 2
+
+
+def test_ultimo_evento_devuelve_el_mas_reciente_entre_los_tipos_pedidos(repo):
+    repo.registrar(evento(TipoEvento.LOGIN_OK, "ana", minutos=1))
+    cambio = repo.registrar(evento(TipoEvento.CAMBIO_CLAVE, "ana", minutos=5))
+    repo.registrar(evento(TipoEvento.LOGIN_FALLIDO, "ana", minutos=9))
+    repo.registrar(evento(TipoEvento.LOGIN_OK, "beto", minutos=20))
+
+    pedidos = {TipoEvento.LOGIN_OK, TipoEvento.CAMBIO_CLAVE}
+    assert repo.ultimo_evento("ana", pedidos) == cambio
+    assert repo.ultimo_evento("  ANA ", {TipoEvento.LOGIN_OK}).evento is TipoEvento.LOGIN_OK
+    assert repo.ultimo_evento("nadie", pedidos) is None
+    assert repo.ultimo_evento("ana", set()) is None
 
 
 def test_la_bitacora_no_se_puede_modificar_ni_eliminar_por_sql(repo, conexion):
