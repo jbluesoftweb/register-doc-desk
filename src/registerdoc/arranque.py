@@ -1,8 +1,9 @@
 import sqlite3
 from pathlib import Path
 
-from registerdoc.config import ruta_base_datos
+from registerdoc.config import carpeta_datos, ruta_base_datos
 from registerdoc.db.migraciones import abrir_base_datos
+from registerdoc.registro import configurar_registro
 
 
 def preparar_base_datos(ruta: Path | None = None) -> sqlite3.Connection:
@@ -11,14 +12,19 @@ def preparar_base_datos(ruta: Path | None = None) -> sqlite3.Connection:
 
 
 def main() -> int:
-    """Punto de entrada: prepara la base de datos y abre la ventana principal."""
-    # La ventana se importa aqui y no arriba para que el resto del programa (y sus
+    """Punto de entrada: prepara el registro y la base de datos y abre la ventana principal."""
+    # Estos modulos se importan aqui y no arriba para que el resto del programa (y sus
     # pruebas) funcione aunque no haya pantalla ni Tkinter disponible.
     from registerdoc.ui.aplicacion import Aplicacion
+    from registerdoc.ui.contexto import Contexto
+    from registerdoc.ui.pantallas.prueba import PantallaPrueba
 
+    configurar_registro(carpeta_datos())
     conexion = preparar_base_datos()
     try:
-        Aplicacion(conexion).mainloop()
+        aplicacion = Aplicacion(Contexto.crear(conexion))
+        aplicacion.mostrar(PantallaPrueba)
+        aplicacion.mainloop()
     finally:
         conexion.close()
     return 0

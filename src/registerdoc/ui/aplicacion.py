@@ -1,9 +1,14 @@
-import sqlite3
-import tkinter as tk
-from tkinter import ttk
+from __future__ import annotations
 
-from registerdoc.db.migraciones import version_actual
+import logging
+import tkinter as tk
+from tkinter import messagebox, ttk
+from types import TracebackType
+
+from registerdoc.ui.contexto import Contexto
+from registerdoc.ui.errores import describir_error
 from registerdoc.ui.geometria import calcular_geometria
+from registerdoc.ui.pantalla import Pantalla
 
 TITULO = "Registro de Documentos - JBlueSoft"
 ANCHO_INICIAL = 1000
@@ -11,13 +16,16 @@ ALTO_INICIAL = 650
 ANCHO_MINIMO = 800
 ALTO_MINIMO = 500
 
+registro = logging.getLogger(__name__)
+
 
 class Aplicacion(tk.Tk):
-    """Ventana principal. Vive durante toda la ejecucion; las pantallas iran dentro de ella."""
+    """Ventana principal. Vive durante toda la ejecucion y muestra una pantalla a la vez."""
 
-    def __init__(self, conexion: sqlite3.Connection) -> None:
+    def __init__(self, contexto: Contexto) -> None:
         super().__init__()
-        self._conexion = conexion
+        self.contexto = contexto
+        self._pantalla: Pantalla | None = None
         self.title(TITULO)
         self.minsize(ANCHO_MINIMO, ALTO_MINIMO)
         self.geometry(
@@ -25,13 +33,30 @@ class Aplicacion(tk.Tk):
                 self.winfo_screenwidth(), self.winfo_screenheight(), ANCHO_INICIAL, ALTO_INICIAL
             )
         )
-        self._construir()
+        self._contenedor = ttk.Frame(self)
+        self._contenedor.pack(fill="both", expand=True)
 
-    def _construir(self) -> None:
-        marco = ttk.Frame(self, padding=24)
-        marco.pack(fill="both", expand=True)
-        ttk.Label(marco, text=TITULO, font=("Segoe UI", 18, "bold")).pack(anchor="w")
-        ttk.Label(
-            marco, text=f"Base de datos lista (version {version_actual(self._conexion)})."
-        ).pack(anchor="w", pady=(8, 0))
-        ttk.Button(marco, text="Salir", command=self.destroy).pack(anchor="w", pady=(24, 0))
+    def mostrar(self, clase_pantalla: type[Pantalla], **opciones: object) -> None:
+        """Reemplaza la pantalla actual por una nueva de la clase indicada."""
+        if self._pantalla is not None:
+            self._pantalla.destroy()
+        self._pantalla = clase_pantalla(self._contenedor, self, **opciones)
+        self._pantalla.pack(fill="both", expand=True)
+
+    def mostrar_error(self, error: BaseException) -> None:
+        """Muestra un error en un cuadro de mensaje. Los detalles tecnicos solo van al registro."""
+        mensaje = describir_error(error)
+        if mensaje.inesperado:
+            registro.error("Error inesperado", exc_info=error)
+            messagebox.showerror(TITULO, mensaje.texto, parent=self)
+        else:
+            messagebox.showwarning(TITULO, mensaje.texto, parent=self)
+
+    def report_callback_exception(
+        self, exc: type[BaseException], val: BaseException, tb: TracebackType | None
+    ) -> None:
+        """Tk llama a este metodo cuando falla algo dentro de un boton o evento.
+
+        Sin esto, el error saldria solo por la consola y la persona no veria nada.
+        """
+        self.mostrar_error(val)
