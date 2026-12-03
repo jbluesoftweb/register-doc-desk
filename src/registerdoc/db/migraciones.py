@@ -3,10 +3,11 @@ from pathlib import Path
 
 from registerdoc.db.conexion import EN_MEMORIA, conectar
 from registerdoc.db.esquema import ESQUEMA_V1
+from registerdoc.db.semillas import SEMILLAS_V2
 
 # La migracion N esta en la posicion N-1. Para cambiar el esquema en el futuro
 # se AGREGA una migracion nueva al final; las anteriores nunca se modifican.
-MIGRACIONES = (ESQUEMA_V1,)
+MIGRACIONES = (ESQUEMA_V1, SEMILLAS_V2)
 
 
 class VersionNoSoportadaError(RuntimeError):
