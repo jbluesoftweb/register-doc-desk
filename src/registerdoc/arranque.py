@@ -17,13 +17,18 @@ def main() -> int:
     # pruebas) funcione aunque no haya pantalla ni Tkinter disponible.
     from registerdoc.ui.aplicacion import Aplicacion
     from registerdoc.ui.contexto import Contexto
+    from registerdoc.ui.pantallas.configuracion_inicial import PantallaConfiguracionInicial
     from registerdoc.ui.pantallas.prueba import PantallaPrueba
 
     configurar_registro(carpeta_datos())
     conexion = preparar_base_datos()
     try:
-        aplicacion = Aplicacion(Contexto.crear(conexion))
-        aplicacion.mostrar(PantallaPrueba)
+        contexto = Contexto.crear(conexion)
+        aplicacion = Aplicacion(contexto)
+        if contexto.configuracion.requiere_configuracion_inicial():
+            aplicacion.mostrar(PantallaConfiguracionInicial)
+        else:
+            aplicacion.mostrar(PantallaPrueba)  # provisional: el inicio de sesion llega en el 5.4
         aplicacion.mainloop()
     finally:
         conexion.close()
