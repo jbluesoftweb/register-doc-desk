@@ -10,6 +10,7 @@ from registerdoc.repositories.documento_repositorio import (
     DocumentoRepositorio,
     FiltroDocumentos,
     PaginaDocumentos,
+    ResumenDocumentos,
 )
 from registerdoc.repositories.errores import RegistroNoEncontradoError
 from registerdoc.repositories.tipo_doc_repositorio import TipoDocRepositorio
@@ -70,6 +71,11 @@ class ServicioDocumentos:
     ) -> PaginaDocumentos:
         self._autorizador.exigir(sesion, Permiso.DOCUMENTO_CONSULTAR)
         return self._documentos.buscar(filtro, pagina, tamano)
+
+    def resumen(self, sesion: SesionUsuario) -> ResumenDocumentos:
+        """Contadores para la pantalla de inicio; "del anio" es el anio de hoy segun el reloj."""
+        self._autorizador.exigir(sesion, Permiso.DOCUMENTO_CONSULTAR)
+        return self._documentos.resumir(self._reloj().year)
 
     def obtener(self, sesion: SesionUsuario, documento_id: int) -> Documento:
         self._autorizador.exigir(sesion, Permiso.DOCUMENTO_CONSULTAR)

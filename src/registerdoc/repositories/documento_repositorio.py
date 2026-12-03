@@ -36,6 +36,11 @@ FROM registro_doc
 ORDEN = " ORDER BY fecha_doc DESC, id DESC"
 CONTAR = "SELECT COUNT(*) FROM registro_doc"
 
+RESUMIR = """
+SELECT COUNT(*), COALESCE(SUM(anio = ?), 0), COALESCE(SUM(anulado), 0)
+FROM registro_doc
+"""
+
 
 @dataclass(frozen=True)
 class FiltroDocumentos:
@@ -56,6 +61,16 @@ class PaginaDocumentos:
     @property
     def total_paginas(self) -> int:
         return max(1, math.ceil(self.total / self.tamano))
+
+
+@dataclass(frozen=True)
+class ResumenDocumentos:
+    """Los contadores de la pantalla de inicio. Los anulados cuentan en el total."""
+
+    total: int
+    del_anio: int
+    anulados: int
+    anio: int
 
 
 def _fecha_a_texto(valor: date) -> str:
@@ -191,6 +206,11 @@ class DocumentoRepositorio:
         where, parametros = _construir_where(filtro or FiltroDocumentos())
         consulta = CONTAR + where
         return self._conexion.execute(consulta, parametros).fetchone()[0]
+
+    def resumir(self, anio: int) -> ResumenDocumentos:
+        """Cuenta los documentos: en total, los de la fecha del `anio` indicado y los anulados."""
+        total, del_anio, anulados = self._conexion.execute(RESUMIR, (anio,)).fetchone()
+        return ResumenDocumentos(total=total, del_anio=del_anio, anulados=anulados, anio=anio)
 
     def buscar(
         self,

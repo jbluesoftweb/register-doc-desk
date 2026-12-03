@@ -297,6 +297,7 @@ def test_el_servicio_no_ofrece_eliminar():
     assert publicos == {
         "registrar",
         "buscar",
+        "resumen",
         "obtener",
         "editar",
         "anular",

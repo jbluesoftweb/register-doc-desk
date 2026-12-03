@@ -20,13 +20,13 @@ def continuar_tras_ingreso(app: Aplicacion, sesion: SesionUsuario) -> None:
     Con clave temporal pendiente, la unica salida es elegir una clave propia.
     """
     from registerdoc.ui.pantallas.cambio_clave import PantallaCambioClave
-    from registerdoc.ui.pantallas.prueba import PantallaPrueba
+    from registerdoc.ui.pantallas.inicio import PantallaInicio
 
     app.contexto.sesion = sesion
     if sesion.debe_cambiar_clave:
         app.mostrar(PantallaCambioClave)
     else:
-        app.mostrar(PantallaPrueba)  # provisional hasta el sub-paso 5.6 (Inicio)
+        app.mostrar(PantallaInicio)
 
 
 def cerrar_sesion(app: Aplicacion) -> None:
