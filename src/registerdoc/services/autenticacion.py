@@ -2,11 +2,11 @@ import math
 import sqlite3
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from registerdoc.domain.evento_acceso import USERNAME_INTENTADO_MAXIMO, EventoAcceso, TipoEvento
-from registerdoc.domain.politica_clave import CLAVE_MAXIMA
+from registerdoc.domain.politica_clave import CLAVE_MAXIMA, ClaveInvalidaError, validar_clave
 from registerdoc.domain.rol import Rol
 from registerdoc.domain.usuario import Usuario
 from registerdoc.repositories.bitacora_repositorio import BitacoraRepositorio
@@ -19,7 +19,12 @@ from registerdoc.security.hashing import (
     necesita_nuevo_hash,
     verificar_clave,
 )
-from registerdoc.services.errores import CredencialesInvalidasError, CuentaBloqueadaError
+from registerdoc.services.errores import (
+    ClaveActualIncorrectaError,
+    CredencialesInvalidasError,
+    CuentaBloqueadaError,
+    SesionInvalidaError,
+)
 
 INTENTOS_MAXIMOS = 5
 VENTANA_INTENTOS = timedelta(minutes=15)
@@ -47,6 +52,16 @@ class SesionUsuario:
 def _normalizar_username(username: str) -> str:
     # Misma normalizacion que Usuario y EventoAcceso, para que los intentos se cuenten bien.
     return username.strip().lower()[:USERNAME_INTENTADO_MAXIMO]
+
+
+def _misma_clave(una: str, otra: str) -> bool:
+    return unicodedata.normalize("NFKC", una) == unicodedata.normalize("NFKC", otra)
+
+
+def _id_de(usuario: Usuario) -> int:
+    if usuario.id is None:
+        raise ValueError("El usuario leido de la base no tiene id.")
+    return usuario.id
 
 
 def _minutos_restantes(hasta: datetime, ahora: datetime) -> int:
@@ -94,16 +109,52 @@ class ServicioAutenticacion:
             if usuario is not None and usuario.activo and clave_correcta:
                 sesion = self._aceptar(usuario, clave, nombre, ahora)
             else:
-                self._rechazar(usuario, nombre, ahora)
-                hasta = self._bloqueado_hasta(nombre, ahora)
-                if hasta is not None:
-                    self._registrar(TipoEvento.BLOQUEO, nombre, ahora, usuario)
+                hasta = self._registrar_fallo(usuario, nombre, ahora)
 
         if sesion is not None:
             return sesion
         if hasta is not None:
             raise CuentaBloqueadaError(_minutos_restantes(hasta, ahora))
         raise CredencialesInvalidasError
+
+    def cambiar_clave(
+        self, sesion: SesionUsuario, clave_actual: str, clave_nueva: str
+    ) -> SesionUsuario:
+        """Cambia la clave de quien tiene la sesion abierta y devuelve la sesion actualizada.
+
+        Pide la clave actual de nuevo. Si es incorrecta cuenta como intento fallido (igual que
+        en el inicio de sesion), para que una sesion abierta y desatendida no sirva para
+        adivinar la clave. La clave nueva debe cumplir las reglas y ser distinta de la actual.
+        """
+        ahora = self._reloj()
+        hasta = self._bloqueado_hasta(sesion.username, ahora)
+        if hasta is not None:
+            raise CuentaBloqueadaError(_minutos_restantes(hasta, ahora))
+
+        usuario = self._usuarios.obtener_por_id(sesion.usuario_id)
+        if usuario is None or not usuario.activo:
+            raise SesionInvalidaError
+
+        if not self._clave_correcta(usuario, clave_actual):
+            with self._conexion:
+                hasta = self._registrar_fallo(usuario, usuario.username, ahora)
+            if hasta is not None:
+                raise CuentaBloqueadaError(_minutos_restantes(hasta, ahora))
+            raise ClaveActualIncorrectaError
+
+        problemas = validar_clave(clave_nueva, usuario.username)
+        if _misma_clave(clave_actual, clave_nueva):
+            problemas.append("La clave nueva debe ser distinta de la actual.")
+        if problemas:
+            raise ClaveInvalidaError(problemas)
+
+        nuevo = hashear_clave(clave_nueva, self._parametros)
+        with self._conexion:
+            self._usuarios.cambiar_clave(
+                _id_de(usuario), nuevo.password_hash, nuevo.password_salt, debe_cambiar_clave=False
+            )
+            self._registrar(TipoEvento.CAMBIO_CLAVE, usuario.username, ahora, usuario)
+        return replace(sesion, debe_cambiar_clave=False)
 
     def cerrar_sesion(self, sesion: SesionUsuario, expirada: bool = False) -> None:
         """Registra el cierre de sesion (LOGOUT) o su expiracion por inactividad."""
@@ -132,24 +183,33 @@ class ServicioAutenticacion:
         return self._clave_ficticia
 
     def _aceptar(self, usuario: Usuario, clave: str, nombre: str, ahora: datetime) -> SesionUsuario:
-        if usuario.id is None:
-            raise ValueError("El usuario leido de la base no tiene id.")
+        usuario_id = _id_de(usuario)
         if necesita_nuevo_hash(usuario.password_hash, self._parametros):
             nuevo = hashear_clave(clave, self._parametros)
             self._usuarios.cambiar_clave(
-                usuario.id, nuevo.password_hash, nuevo.password_salt, usuario.debe_cambiar_clave
+                usuario_id, nuevo.password_hash, nuevo.password_salt, usuario.debe_cambiar_clave
             )
         self._registrar(TipoEvento.LOGIN_OK, nombre, ahora, usuario)
         return SesionUsuario(
-            usuario_id=usuario.id,
+            usuario_id=usuario_id,
             username=usuario.username,
             nombre_completo=usuario.nombre_completo,
             rol=usuario.rol,
             debe_cambiar_clave=usuario.debe_cambiar_clave,
         )
 
-    def _rechazar(self, usuario: Usuario | None, nombre: str, ahora: datetime) -> None:
+    def _registrar_fallo(
+        self, usuario: Usuario | None, nombre: str, ahora: datetime
+    ) -> datetime | None:
+        """Registra un intento fallido. Si con este se activa el bloqueo, lo registra tambien.
+
+        Devuelve hasta cuando queda bloqueado el usuario, o None si no se activo el bloqueo.
+        """
         self._registrar(TipoEvento.LOGIN_FALLIDO, nombre, ahora, usuario)
+        hasta = self._bloqueado_hasta(nombre, ahora)
+        if hasta is not None:
+            self._registrar(TipoEvento.BLOQUEO, nombre, ahora, usuario)
+        return hasta
 
     def _registrar(
         self, tipo: TipoEvento, nombre: str, ahora: datetime, usuario: Usuario | None

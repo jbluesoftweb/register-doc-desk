@@ -17,3 +17,24 @@ class CuentaBloqueadaError(AutenticacionError):
             f"Demasiados intentos fallidos. Intente de nuevo en {minutos_restantes} minuto(s)."
         )
         self.minutos_restantes = minutos_restantes
+
+
+class SesionInvalidaError(AutenticacionError):
+    """La sesion ya no corresponde a un usuario activo (por ejemplo, lo desactivaron)."""
+
+    def __init__(self) -> None:
+        super().__init__("La sesion ya no es valida. Vuelva a iniciar sesion.")
+
+
+class ClaveActualIncorrectaError(AutenticacionError):
+    """La clave actual escrita al cambiar de clave no es correcta."""
+
+    def __init__(self) -> None:
+        super().__init__("La clave actual es incorrecta.")
+
+
+class ConfiguracionYaRealizadaError(Exception):
+    """Se intento hacer la configuracion inicial cuando ya existen usuarios."""
+
+    def __init__(self) -> None:
+        super().__init__("La configuracion inicial ya fue realizada.")

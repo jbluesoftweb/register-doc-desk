@@ -4,6 +4,7 @@ import pytest
 
 from registerdoc.db.migraciones import abrir_base_datos
 from registerdoc.domain.evento_acceso import EventoAcceso, TipoEvento
+from registerdoc.domain.politica_clave import ClaveInvalidaError
 from registerdoc.domain.rol import Rol
 from registerdoc.domain.usuario import Usuario
 from registerdoc.repositories.bitacora_repositorio import BitacoraRepositorio
@@ -13,8 +14,10 @@ from registerdoc.services import autenticacion
 from registerdoc.services.autenticacion import ServicioAutenticacion, SesionUsuario
 from registerdoc.services.errores import (
     AutenticacionError,
+    ClaveActualIncorrectaError,
     CredencialesInvalidasError,
     CuentaBloqueadaError,
+    SesionInvalidaError,
 )
 
 RAPIDOS = ParametrosScrypt(n_exp=4, r=1, p=1)  # solo para pruebas
@@ -349,3 +352,138 @@ def test_todo_se_guarda_de_verdad_en_el_archivo(tmp_path, reloj):
 def test_los_errores_de_autenticacion_comparten_una_base(servicio):
     assert issubclass(CredencialesInvalidasError, AutenticacionError)
     assert issubclass(CuentaBloqueadaError, AutenticacionError)
+
+
+# --- cambio de la propia clave ---
+
+CLAVE_NUEVA = "Luna-verde-92"
+
+
+def iniciar(servicio, crear_usuario, **datos):
+    crear_usuario(**datos)
+    return servicio.iniciar_sesion("ana", CLAVE)
+
+
+def test_cambiar_clave_guarda_la_nueva_apaga_el_indicador_y_registra_el_cambio(
+    servicio, crear_usuario, conexion
+):
+    sesion = iniciar(servicio, crear_usuario)
+    assert sesion.debe_cambiar_clave is True
+
+    nueva_sesion = servicio.cambiar_clave(sesion, CLAVE, CLAVE_NUEVA)
+
+    assert nueva_sesion.debe_cambiar_clave is False
+    assert nueva_sesion == SesionUsuario(
+        sesion.usuario_id, "ana", "Ana Perez", Rol.REGISTRADOR, debe_cambiar_clave=False
+    )
+    guardado = UsuarioRepositorio(conexion).obtener_por_id(sesion.usuario_id)
+    assert guardado.debe_cambiar_clave is False
+    assert verificar_clave(CLAVE_NUEVA, guardado.password_hash, guardado.password_salt) is True
+    assert verificar_clave(CLAVE, guardado.password_hash, guardado.password_salt) is False
+    assert eventos(conexion)[-1] is TipoEvento.CAMBIO_CLAVE
+
+
+def test_despues_de_cambiarla_se_entra_con_la_nueva_y_no_con_la_vieja(servicio, crear_usuario):
+    sesion = iniciar(servicio, crear_usuario)
+    servicio.cambiar_clave(sesion, CLAVE, CLAVE_NUEVA)
+
+    with pytest.raises(CredencialesInvalidasError):
+        servicio.iniciar_sesion("ana", CLAVE)
+    assert servicio.iniciar_sesion("ana", CLAVE_NUEVA).debe_cambiar_clave is False
+
+
+def test_la_clave_nueva_se_guarda_con_los_parametros_actuales(conexion, crear_usuario, reloj):
+    mas_fuerte = ParametrosScrypt(n_exp=5, r=1, p=1)
+    servicio = ServicioAutenticacion(conexion, reloj=reloj, parametros_hash=mas_fuerte)
+    ana = crear_usuario()
+    sesion = servicio.iniciar_sesion("ana", CLAVE)
+
+    servicio.cambiar_clave(sesion, CLAVE, CLAVE_NUEVA)
+    assert (
+        UsuarioRepositorio(conexion)
+        .obtener_por_id(ana.id)
+        .password_hash.startswith("scrypt$5$1$1$")
+    )
+
+
+def test_con_la_clave_actual_incorrecta_no_cambia_nada_y_cuenta_como_intento_fallido(
+    servicio, crear_usuario, conexion
+):
+    sesion = iniciar(servicio, crear_usuario)
+    antes = UsuarioRepositorio(conexion).obtener_por_id(sesion.usuario_id)
+
+    with pytest.raises(ClaveActualIncorrectaError):
+        servicio.cambiar_clave(sesion, "clave-equivocada", CLAVE_NUEVA)
+
+    assert UsuarioRepositorio(conexion).obtener_por_id(sesion.usuario_id) == antes
+    assert eventos(conexion)[-1] is TipoEvento.LOGIN_FALLIDO
+
+
+def test_adivinar_la_clave_actual_desde_una_sesion_abierta_termina_en_bloqueo(
+    servicio, crear_usuario
+):
+    sesion = iniciar(servicio, crear_usuario)
+    for _ in range(4):
+        with pytest.raises(ClaveActualIncorrectaError):
+            servicio.cambiar_clave(sesion, "clave-equivocada", CLAVE_NUEVA)
+    with pytest.raises(CuentaBloqueadaError):
+        servicio.cambiar_clave(sesion, "clave-equivocada", CLAVE_NUEVA)
+
+    with pytest.raises(CuentaBloqueadaError):  # ni siquiera con la clave correcta
+        servicio.cambiar_clave(sesion, CLAVE, CLAVE_NUEVA)
+    with pytest.raises(CuentaBloqueadaError):
+        servicio.iniciar_sesion("ana", CLAVE)
+
+
+@pytest.mark.parametrize("clave_nueva", ["corta", "password", "ana", "x" * 129, "        "])
+def test_una_clave_nueva_que_no_cumple_las_reglas_se_rechaza_sin_penalizar(
+    servicio, crear_usuario, conexion, clave_nueva
+):
+    sesion = iniciar(servicio, crear_usuario)
+    cantidad = len(eventos(conexion))
+
+    with pytest.raises(ClaveInvalidaError) as error:
+        servicio.cambiar_clave(sesion, CLAVE, clave_nueva)
+
+    assert error.value.problemas != []
+    assert len(eventos(conexion)) == cantidad  # no se registro ni fallo ni cambio
+    assert servicio.iniciar_sesion("ana", CLAVE).username == "ana"  # la clave sigue igual
+
+
+def test_la_clave_nueva_debe_ser_distinta_de_la_actual(servicio, crear_usuario):
+    sesion = iniciar(servicio, crear_usuario)
+    with pytest.raises(ClaveInvalidaError) as error:
+        servicio.cambiar_clave(sesion, CLAVE, CLAVE)
+    assert any("distinta" in problema for problema in error.value.problemas)
+
+
+def test_si_la_sesion_ya_no_es_valida_no_se_cambia_nada(servicio, crear_usuario, conexion):
+    sesion = iniciar(servicio, crear_usuario)
+    ana = UsuarioRepositorio(conexion).obtener_por_id(sesion.usuario_id)
+    ana.activo = False
+    UsuarioRepositorio(conexion).actualizar_perfil(ana)
+    conexion.commit()
+
+    with pytest.raises(SesionInvalidaError):
+        servicio.cambiar_clave(sesion, CLAVE, CLAVE_NUEVA)
+
+    fantasma = SesionUsuario(999, "fantasma", "Nadie", Rol.REGISTRADOR, debe_cambiar_clave=False)
+    with pytest.raises(SesionInvalidaError):
+        servicio.cambiar_clave(fantasma, CLAVE, CLAVE_NUEVA)
+
+
+def test_el_cambio_de_clave_se_guarda_de_verdad_en_el_archivo(tmp_path, reloj):
+    ruta = tmp_path / "datos.db"
+    conexion = abrir_base_datos(ruta)
+    clave = hashear_clave(CLAVE, RAPIDOS)
+    ana = Usuario("ana", "Ana Perez", Rol.REGISTRADOR, clave.password_hash, clave.password_salt)
+    UsuarioRepositorio(conexion).crear(ana)
+    conexion.commit()
+    servicio = ServicioAutenticacion(conexion, reloj=reloj, parametros_hash=RAPIDOS)
+    servicio.cambiar_clave(servicio.iniciar_sesion("ana", CLAVE), CLAVE, CLAVE_NUEVA)
+    conexion.close()
+
+    reabierta = abrir_base_datos(ruta)
+    nuevo = ServicioAutenticacion(reabierta, reloj=reloj, parametros_hash=RAPIDOS)
+    assert nuevo.iniciar_sesion("ana", CLAVE_NUEVA).debe_cambiar_clave is False
+    reabierta.close()
