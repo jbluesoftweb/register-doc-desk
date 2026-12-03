@@ -9,6 +9,13 @@ MOTIVO_MINIMO = 5
 MOTIVO_MAXIMO = 500
 
 
+def normalizar_para_busqueda(texto: str) -> str:
+    """Pasa a minusculas y quita tildes, para comparar textos sin que importen los acentos."""
+    descompuesto = unicodedata.normalize("NFKD", texto)
+    sin_tildes = "".join(c for c in descompuesto if not unicodedata.combining(c))
+    return sin_tildes.casefold()
+
+
 @dataclass
 class Documento:
     tipo_doc_id: int
@@ -62,9 +69,7 @@ class Documento:
     @property
     def asunto_busqueda(self) -> str:
         """Asunto en minusculas y sin tildes, para buscar sin que importen los acentos."""
-        descompuesto = unicodedata.normalize("NFKD", self.asunto)
-        sin_tildes = "".join(c for c in descompuesto if not unicodedata.combining(c))
-        return sin_tildes.casefold()
+        return normalizar_para_busqueda(self.asunto)
 
     def validar_fecha_no_futura(self, hoy: date) -> None:
         if self.fecha_doc > hoy:
