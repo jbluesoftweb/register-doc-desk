@@ -1,7 +1,11 @@
 import sqlite3
 
 from registerdoc.domain.tipo_doc import TipoDoc
-from registerdoc.repositories.errores import RegistroDuplicadoError, RegistroNoEncontradoError
+from registerdoc.repositories.errores import (
+    RegistroDuplicadoError,
+    RegistroNoEncontradoError,
+    es_duplicado,
+)
 
 INSERTAR = "INSERT INTO tipo_doc (nombre, activo) VALUES (?, ?)"
 ACTUALIZAR = "UPDATE tipo_doc SET nombre = ?, activo = ? WHERE id = ?"
@@ -10,10 +14,6 @@ SELECCIONAR = "SELECT id, nombre, activo FROM tipo_doc"
 
 def _a_entidad(fila: sqlite3.Row) -> TipoDoc:
     return TipoDoc(nombre=fila["nombre"], activo=bool(fila["activo"]), id=fila["id"])
-
-
-def _es_duplicado(error: sqlite3.IntegrityError) -> bool:
-    return "UNIQUE" in str(error)
 
 
 class TipoDocRepositorio:
@@ -26,7 +26,7 @@ class TipoDocRepositorio:
         try:
             cursor = self._conexion.execute(INSERTAR, (tipo.nombre, int(tipo.activo)))
         except sqlite3.IntegrityError as error:
-            if _es_duplicado(error):
+            if es_duplicado(error):
                 raise RegistroDuplicadoError(f"Ya existe el tipo '{tipo.nombre}'.") from error
             raise
         tipo.id = cursor.lastrowid
@@ -38,7 +38,7 @@ class TipoDocRepositorio:
         try:
             cursor = self._conexion.execute(ACTUALIZAR, (tipo.nombre, int(tipo.activo), tipo.id))
         except sqlite3.IntegrityError as error:
-            if _es_duplicado(error):
+            if es_duplicado(error):
                 raise RegistroDuplicadoError(f"Ya existe el tipo '{tipo.nombre}'.") from error
             raise
         if cursor.rowcount == 0:
