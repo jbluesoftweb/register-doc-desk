@@ -4,6 +4,7 @@ from tkinter import ttk
 from typing import TYPE_CHECKING
 
 from registerdoc.db.migraciones import version_actual
+from registerdoc.ui.flujo import cerrar_sesion
 from registerdoc.ui.pantalla import Pantalla
 
 if TYPE_CHECKING:
@@ -42,7 +43,10 @@ class PantallaPrueba(Pantalla):
         ttk.Button(self, text="Provocar error inesperado", command=self._error_inesperado).pack(
             anchor="w", pady=(8, 0)
         )
-        ttk.Button(self, text="Salir", command=app.destroy).pack(anchor="w", pady=(24, 0))
+        ttk.Button(self, text="Cerrar sesión", command=lambda: cerrar_sesion(app)).pack(
+            anchor="w", pady=(24, 0)
+        )
+        ttk.Button(self, text="Salir", command=app.destroy).pack(anchor="w", pady=(8, 0))
 
     def _cambiar(self) -> None:
         otra = "B" if self._nombre == "A" else "A"

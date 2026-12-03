@@ -61,18 +61,18 @@ class PantallaConfiguracionInicial(Pantalla):
         self._entradas[0].focus_set()
 
     def _guardar(self) -> None:
-        try:
-            self.app.contexto.configuracion.crear_primer_usuario(
+        configuracion = self.app.contexto.configuracion
+        resultado = self.intentar(
+            lambda: configuracion.crear_primer_usuario(
                 self._usuario.get(),
                 self._nombre.get(),
                 self._clave.get(),
                 self._confirmacion.get(),
-            )
-        except Exception as error:
-            self.app.mostrar_error(error)
-            self._clave.set("")
-            self._confirmacion.set("")
-            self._entradas[2].focus_set()
+            ),
+            al_fallar=self._tras_fallo,
+            lento=True,  # guardar la clave tarda a proposito (medio segundo)
+        )
+        if not resultado.ok:
             return
         self._clave.set("")
         self._confirmacion.set("")
@@ -82,3 +82,8 @@ class PantallaConfiguracionInicial(Pantalla):
             parent=self.app,
         )
         self.app.mostrar(PantallaLogin)
+
+    def _tras_fallo(self) -> None:
+        self._clave.set("")
+        self._confirmacion.set("")
+        self._entradas[2].focus_set()
