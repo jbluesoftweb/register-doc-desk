@@ -56,3 +56,7 @@ class ClaveTemporalPendienteError(AutorizacionError):
 
     def __init__(self) -> None:
         super().__init__("Debe cambiar su clave antes de continuar.")
+
+
+class OperacionNoPermitidaError(AutorizacionError):
+    """La accion rompe una regla de proteccion (por ejemplo, desactivarse a si mismo)."""
