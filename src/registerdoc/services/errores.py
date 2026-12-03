@@ -38,3 +38,21 @@ class ConfiguracionYaRealizadaError(Exception):
 
     def __init__(self) -> None:
         super().__init__("La configuracion inicial ya fue realizada.")
+
+
+class AutorizacionError(Exception):
+    """Base de los errores por falta de autorizacion."""
+
+
+class PermisoDenegadoError(AutorizacionError):
+    """El rol del usuario no permite la accion pedida."""
+
+    def __init__(self) -> None:
+        super().__init__("No tiene permiso para realizar esta accion.")
+
+
+class ClaveTemporalPendienteError(AutorizacionError):
+    """Debe cambiar su clave temporal antes de hacer cualquier otra cosa."""
+
+    def __init__(self) -> None:
+        super().__init__("Debe cambiar su clave antes de continuar.")
