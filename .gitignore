@@ -43,3 +43,6 @@ Output/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Practicas personales de repaso (no forman parte del producto)
+labs/
