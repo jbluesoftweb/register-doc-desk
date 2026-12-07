@@ -43,3 +43,15 @@ class Contexto:
         if self.sesion is None:
             raise SesionInvalidaError
         return self.sesion
+
+    def terminar_sesion(self, expirada: bool = False) -> None:
+        """Registra el cierre de la sesion actual (o su expiracion) y la olvida.
+
+        Sin sesion abierta no hace nada. La sesion se olvida **antes** de registrar el evento:
+        si el registro fallara, de todos modos nadie queda con la sesion abierta.
+        """
+        sesion = self.sesion
+        if sesion is None:
+            return
+        self.sesion = None
+        self.autenticacion.cerrar_sesion(sesion, expirada=expirada)

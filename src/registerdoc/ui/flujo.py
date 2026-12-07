@@ -33,8 +33,8 @@ def cerrar_sesion(app: Aplicacion) -> None:
     """Registra el cierre de sesion, olvida la sesion y vuelve al login."""
     from registerdoc.ui.pantallas.login import PantallaLogin
 
-    contexto = app.contexto
-    if contexto.sesion is not None:
-        contexto.autenticacion.cerrar_sesion(contexto.sesion)
-        contexto.sesion = None
-    app.mostrar(PantallaLogin)
+    try:
+        app.contexto.terminar_sesion()
+    finally:
+        # Aunque el registro fallara, la persona vuelve al login (el error se le avisa).
+        app.mostrar(PantallaLogin)

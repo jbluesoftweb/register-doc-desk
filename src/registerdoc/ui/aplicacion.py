@@ -35,6 +35,7 @@ class Aplicacion(tk.Tk):
         )
         self._contenedor = ttk.Frame(self)
         self._contenedor.pack(fill="both", expand=True)
+        self.protocol("WM_DELETE_WINDOW", self.cerrar_ventana)
 
     def mostrar(self, clase_pantalla: type[Pantalla], **opciones: object) -> None:
         """Reemplaza la pantalla actual por una nueva de la clase indicada."""
@@ -42,6 +43,17 @@ class Aplicacion(tk.Tk):
             self._pantalla.destroy()
         self._pantalla = clase_pantalla(self._contenedor, self, **opciones)
         self._pantalla.pack(fill="both", expand=True)
+
+    def cerrar_ventana(self) -> None:
+        """Cierra la aplicacion (la X de la ventana), dejando registrado el cierre de sesion.
+
+        Si el registro falla, la ventana se cierra igual: no se atrapa a la persona.
+        """
+        try:
+            self.contexto.terminar_sesion()
+        except Exception:
+            registro.exception("No se pudo registrar el cierre de sesion al cerrar la ventana")
+        self.destroy()
 
     def mostrar_error(self, error: BaseException) -> None:
         """Muestra un error en un cuadro de mensaje. Los detalles tecnicos solo van al registro."""
