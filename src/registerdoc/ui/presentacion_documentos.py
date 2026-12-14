@@ -34,6 +34,11 @@ def fila_documento(
     )
 
 
+def numero_de_fila(pagina: PaginaDocumentos, posicion: int) -> int:
+    """Numero que se muestra en la tabla; sigue contando entre paginas (la 2 empieza en 26)."""
+    return (pagina.pagina - 1) * pagina.tamano + posicion + 1
+
+
 def resumen_pagina(pagina: PaginaDocumentos) -> str:
     """Texto bajo la tabla, por ejemplo: 'Pagina 2 de 5 - 87 documentos'."""
     if pagina.total == 0:

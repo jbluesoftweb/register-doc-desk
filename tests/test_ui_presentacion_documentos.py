@@ -9,6 +9,7 @@ from registerdoc.ui.presentacion_documentos import (
     construir_filtro,
     fila_documento,
     normalizar_asunto,
+    numero_de_fila,
     parsear_fecha,
     puede_avanzar,
     puede_retroceder,
@@ -141,3 +142,13 @@ def test_el_asunto_queda_en_una_sola_linea_sin_espacios_repetidos():
 
 def test_un_asunto_vacio_o_de_espacios_queda_vacio():
     assert normalizar_asunto("  \n ") == ""
+
+
+def test_la_numeracion_sigue_contando_entre_paginas():
+    primera = pagina(60, numero=1, tamano=25)
+    segunda = pagina(60, numero=2, tamano=25)
+
+    assert numero_de_fila(primera, 0) == 1
+    assert numero_de_fila(primera, 24) == 25
+    assert numero_de_fila(segunda, 0) == 26
+    assert numero_de_fila(segunda, 19) == 45

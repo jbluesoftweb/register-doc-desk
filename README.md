@@ -9,7 +9,7 @@ Aplicación de escritorio para **registrar y buscar documentos** (oficios, infor
 - Inicio de sesión con tres roles: REGISTRADOR, ADMIN y SISTEMAS.
 - Registro, edición, anulación y des-anulación de documentos.
 - Búsqueda por asunto, con filtros por año y tipo de documento.
-- Lista paginada (20 por página), ordenada por fecha del documento.
+- Lista paginada (25 por página), ordenada por fecha del documento.
 - Catálogo de tipos de documento (Oficio e Informe de inicio).
 - Administración de usuarios según el rol.
 - Bitácora de accesos.

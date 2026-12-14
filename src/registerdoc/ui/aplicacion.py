@@ -33,9 +33,20 @@ class Aplicacion(tk.Tk):
                 self.winfo_screenwidth(), self.winfo_screenheight(), ANCHO_INICIAL, ALTO_INICIAL
             )
         )
+        self._maximizar()
         self._contenedor = ttk.Frame(self)
         self._contenedor.pack(fill="both", expand=True)
         self.protocol("WM_DELETE_WINDOW", self.cerrar_ventana)
+
+    def _maximizar(self) -> None:
+        """Abre la ventana ocupando toda la pantalla (en Windows). Se puede achicar despues.
+
+        En otros sistemas Tk no conoce este estado: se queda con el tamano inicial centrado.
+        """
+        try:
+            self.state("zoomed")
+        except tk.TclError:
+            registro.info("Este sistema no permite abrir la ventana maximizada")
 
     def mostrar(self, clase_pantalla: type[Pantalla], **opciones: object) -> None:
         """Reemplaza la pantalla actual por una nueva de la clase indicada."""

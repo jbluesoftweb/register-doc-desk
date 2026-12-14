@@ -6,7 +6,7 @@ from datetime import date, datetime
 from registerdoc.domain.documento import Documento, normalizar_para_busqueda
 from registerdoc.repositories.errores import RegistroNoEncontradoError
 
-TAMANO_PAGINA_POR_DEFECTO = 20
+TAMANO_PAGINA_POR_DEFECTO = 25
 TAMANO_PAGINA_MAXIMO = 100
 BUSQUEDA_MAXIMA = 200
 

@@ -148,19 +148,19 @@ def test_buscar_ordena_por_fecha_reciente_y_desempata_por_id(repo, nuevo):
     assert asuntos(repo.buscar()) == ["reciente", "medio B", "medio A", "antiguo"]
 
 
-def test_paginacion_de_20_en_20_sin_repetir_ni_perder(repo, nuevo):
-    for numero in range(45):
+def test_paginacion_de_25_en_25_sin_repetir_ni_perder(repo, nuevo):
+    for numero in range(60):
         repo.crear(nuevo(f"doc {numero:02d}", date(2026, 1, 1)))
 
     p1 = repo.buscar(pagina=1)
     p2 = repo.buscar(pagina=2)
     p3 = repo.buscar(pagina=3)
 
-    assert (len(p1.documentos), len(p2.documentos), len(p3.documentos)) == (20, 20, 5)
-    assert p1.total == 45
+    assert (len(p1.documentos), len(p2.documentos), len(p3.documentos)) == (25, 25, 10)
+    assert p1.total == 60
     assert p1.total_paginas == 3
     ids = [d.id for p in (p1, p2, p3) for d in p.documentos]
-    assert len(set(ids)) == 45
+    assert len(set(ids)) == 60
     assert ids == sorted(ids, reverse=True)
 
 

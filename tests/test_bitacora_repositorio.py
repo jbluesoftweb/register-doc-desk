@@ -88,16 +88,16 @@ def test_el_orden_funciona_con_y_sin_microsegundos(repo):
     assert [e.username_intentado for e in repo.listar().eventos] == ["b", "a"]
 
 
-def test_paginacion_de_20_en_20_sin_repetir_ni_perder(repo):
-    for numero in range(45):
+def test_paginacion_de_25_en_25_sin_repetir_ni_perder(repo):
+    for numero in range(60):
         repo.registrar(evento(minutos=numero))
 
     p1, p2, p3 = (repo.listar(pagina=n) for n in (1, 2, 3))
-    assert (len(p1.eventos), len(p2.eventos), len(p3.eventos)) == (20, 20, 5)
-    assert p1.total == 45
+    assert (len(p1.eventos), len(p2.eventos), len(p3.eventos)) == (25, 25, 10)
+    assert p1.total == 60
     assert p1.total_paginas == 3
     ids = [e.id for p in (p1, p2, p3) for e in p.eventos]
-    assert len(set(ids)) == 45
+    assert len(set(ids)) == 60
     assert ids == sorted(ids, reverse=True)
     assert repo.listar(pagina=4).eventos == []
 

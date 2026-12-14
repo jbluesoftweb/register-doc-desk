@@ -12,6 +12,7 @@ from registerdoc.ui.presentacion_documentos import (
     ETIQUETA_TODOS,
     construir_filtro,
     fila_documento,
+    numero_de_fila,
     puede_avanzar,
     puede_retroceder,
     resumen_pagina,
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 
 # (clave, titulo, ancho en pixeles). El asunto se estira cuando la ventana crece.
 COLUMNAS = (
+    ("numero", "N°", 45),
     ("fecha", "Fecha", 90),
     ("tipo", "Tipo", 110),
     ("indicativo", "Indicativo", 140),
@@ -108,7 +110,12 @@ class PantallaDocumentos(Pantalla):
         )
         for clave, titulo, ancho in COLUMNAS:
             self._tabla.heading(clave, text=titulo)
-            self._tabla.column(clave, width=ancho, anchor="w", stretch=clave == "asunto")
+            self._tabla.column(
+                clave,
+                width=ancho,
+                anchor="e" if clave == "numero" else "w",
+                stretch=clave == "asunto",
+            )
         self._tabla.tag_configure("anulado", foreground="gray50")
         barra = ttk.Scrollbar(contenedor, orient="vertical", command=self._tabla.yview)
         self._tabla.configure(yscrollcommand=barra.set)
@@ -152,12 +159,15 @@ class PantallaDocumentos(Pantalla):
     def _mostrar(self, pagina: PaginaDocumentos) -> None:
         self._pagina = pagina
         self._tabla.delete(*self._tabla.get_children())
-        for documento in pagina.documentos:
+        for posicion, documento in enumerate(pagina.documentos):
             self._tabla.insert(
                 "",
                 "end",
                 iid=str(documento.id),
-                values=fila_documento(documento, self._nombres_por_tipo),
+                values=(
+                    numero_de_fila(pagina, posicion),
+                    *fila_documento(documento, self._nombres_por_tipo),
+                ),
                 tags=("anulado",) if documento.anulado else (),
             )
         self._resumen.set(resumen_pagina(pagina))
