@@ -8,6 +8,8 @@ from registerdoc.ui.presentacion_documentos import (
     ETIQUETA_TODOS,
     construir_filtro,
     fila_documento,
+    normalizar_asunto,
+    parsear_fecha,
     puede_avanzar,
     puede_retroceder,
     resumen_pagina,
@@ -95,3 +97,47 @@ def test_los_botones_de_pagina_siguen_los_limites():
     assert (puede_retroceder(ultima), puede_avanzar(ultima)) == (True, False)
     vacia = pagina(0)
     assert (puede_retroceder(vacia), puede_avanzar(vacia)) == (False, False)
+
+
+# --- parsear_fecha ---
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperada"),
+    [
+        ("07/03/2026", date(2026, 3, 7)),
+        ("7/3/2026", date(2026, 3, 7)),
+        ("  31/12/2025 ", date(2025, 12, 31)),
+        ("29/02/2024", date(2024, 2, 29)),
+    ],
+)
+def test_parsear_fecha_acepta_dia_mes_anio(texto, esperada):
+    assert parsear_fecha(texto) == esperada
+
+
+@pytest.mark.parametrize(
+    "texto",
+    ["2026-03-07", "31/02/2026", "29/02/2025", "07/13/2026", "07/03/26", "ayer", "7-3-2026"],
+)
+def test_parsear_fecha_rechaza_lo_que_no_es_una_fecha_dia_mes_anio(texto):
+    with pytest.raises(ValueError, match="dd/mm/aaaa"):
+        parsear_fecha(texto)
+
+
+@pytest.mark.parametrize("texto", ["", "   "])
+def test_parsear_fecha_vacia_dice_que_es_obligatoria(texto):
+    with pytest.raises(ValueError, match="obligatoria"):
+        parsear_fecha(texto)
+
+
+# --- normalizar_asunto ---
+
+
+def test_el_asunto_queda_en_una_sola_linea_sin_espacios_repetidos():
+    assert normalizar_asunto("  Solicitud\n  de   materiales\t\nde oficina ") == (
+        "Solicitud de materiales de oficina"
+    )
+
+
+def test_un_asunto_vacio_o_de_espacios_queda_vacio():
+    assert normalizar_asunto("  \n ") == ""

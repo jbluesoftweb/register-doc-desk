@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
 from registerdoc.ui.flujo import volver_al_inicio
 from registerdoc.ui.pantalla import Pantalla
+from registerdoc.ui.pantallas.registro_documento import PantallaRegistroDocumento
 from registerdoc.ui.presentacion_documentos import (
     ETIQUETA_TODOS,
     construir_filtro,
@@ -57,10 +58,18 @@ class PantallaDocumentos(Pantalla):
     def _construir_cabecera(self) -> None:
         cabecera = ttk.Frame(self)
         cabecera.pack(fill="x")
+
         ttk.Label(cabecera, text="Documentos", font=("Segoe UI", 18, "bold")).pack(side="left")
+
         ttk.Button(
             cabecera, text="Volver al inicio", command=lambda: volver_al_inicio(self.app)
         ).pack(side="right")
+
+        ttk.Button(
+            cabecera,
+            text="Registrar documento",
+            command=lambda: self.app.mostrar(PantallaRegistroDocumento),
+        ).pack(side="right", padx=(0, 8))
 
     def _construir_filtros(self) -> None:
         filtros = ttk.Frame(self)

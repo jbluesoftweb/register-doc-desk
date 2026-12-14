@@ -1,6 +1,7 @@
 """Textos y reglas de presentacion de la lista de documentos, sin Tkinter (asi se prueban)."""
 
 from collections.abc import Mapping
+from datetime import date, datetime
 
 from registerdoc.domain.documento import Documento
 from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
@@ -47,3 +48,21 @@ def puede_retroceder(pagina: PaginaDocumentos) -> bool:
 
 def puede_avanzar(pagina: PaginaDocumentos) -> bool:
     return pagina.pagina < pagina.total_paginas
+
+
+def parsear_fecha(texto: str) -> date:
+    """Lee una fecha escrita como dd/mm/aaaa (por ejemplo 07/03/2026)."""
+    texto = texto.strip()
+    if texto == "":
+        raise ValueError("La fecha es obligatoria.")
+    try:
+        return datetime.strptime(texto, "%d/%m/%Y").date()
+    except ValueError:
+        raise ValueError(
+            "La fecha debe escribirse como dd/mm/aaaa y existir, por ejemplo 07/03/2026."
+        ) from None
+
+
+def normalizar_asunto(texto: str) -> str:
+    """Deja el asunto en una sola linea: los saltos de linea y espacios repetidos pasan a uno."""
+    return " ".join(texto.split())

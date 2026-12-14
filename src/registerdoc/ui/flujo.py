@@ -45,3 +45,10 @@ def volver_al_inicio(app: Aplicacion) -> None:
     from registerdoc.ui.pantallas.inicio import PantallaInicio
 
     app.mostrar(PantallaInicio)
+
+
+def ir_a_documentos(app: Aplicacion) -> None:
+    """Va a la lista de documentos."""
+    from registerdoc.ui.pantallas.documentos import PantallaDocumentos
+
+    app.mostrar(PantallaDocumentos)
