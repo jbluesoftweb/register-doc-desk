@@ -36,6 +36,8 @@ FROM registro_doc
 ORDEN = " ORDER BY fecha_doc DESC, id DESC"
 CONTAR = "SELECT COUNT(*) FROM registro_doc"
 
+
+ANIOS = "SELECT DISTINCT anio FROM registro_doc ORDER BY anio DESC"
 RESUMIR = """
 SELECT COUNT(*), COALESCE(SUM(anio = ?), 0), COALESCE(SUM(anulado), 0)
 FROM registro_doc
@@ -206,6 +208,10 @@ class DocumentoRepositorio:
         where, parametros = _construir_where(filtro or FiltroDocumentos())
         consulta = CONTAR + where
         return self._conexion.execute(consulta, parametros).fetchone()[0]
+
+    def anios(self) -> list[int]:
+        """Los anios con documentos (por su fecha), del mas reciente al mas antiguo."""
+        return [fila[0] for fila in self._conexion.execute(ANIOS)]
 
     def resumir(self, anio: int) -> ResumenDocumentos:
         """Cuenta los documentos: en total, los de la fecha del `anio` indicado y los anulados."""

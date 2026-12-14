@@ -1,0 +1,49 @@
+"""Textos y reglas de presentacion de la lista de documentos, sin Tkinter (asi se prueban)."""
+
+from collections.abc import Mapping
+
+from registerdoc.domain.documento import Documento
+from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
+
+ETIQUETA_TODOS = "Todos"
+TEXTO_ANULADO = "ANULADO"
+TIPO_DESCONOCIDO = "(desconocido)"
+
+
+def construir_filtro(
+    texto: str, anio: str, tipo: str, ids_por_tipo: Mapping[str, int]
+) -> FiltroDocumentos:
+    """Convierte lo elegido en los controles (todo es texto) en un filtro de busqueda."""
+    anio_elegido = None if anio in ("", ETIQUETA_TODOS) else int(anio)
+    tipo_elegido = None if tipo in ("", ETIQUETA_TODOS) else ids_por_tipo[tipo]
+    return FiltroDocumentos(anio=anio_elegido, tipo_doc_id=tipo_elegido, texto=texto.strip())
+
+
+def fila_documento(
+    documento: Documento, nombres_por_tipo: Mapping[int, str]
+) -> tuple[str, str, str, str, str, str]:
+    """Los textos de una fila de la tabla: fecha, tipo, indicativo, asunto, folio y estado."""
+    return (
+        documento.fecha_doc.strftime("%d/%m/%Y"),
+        nombres_por_tipo.get(documento.tipo_doc_id, TIPO_DESCONOCIDO),
+        documento.indicativo,
+        documento.asunto,
+        documento.folio,
+        TEXTO_ANULADO if documento.anulado else "",
+    )
+
+
+def resumen_pagina(pagina: PaginaDocumentos) -> str:
+    """Texto bajo la tabla, por ejemplo: 'Pagina 2 de 5 - 87 documentos'."""
+    if pagina.total == 0:
+        return "Sin documentos"
+    unidad = "documento" if pagina.total == 1 else "documentos"
+    return f"Página {pagina.pagina} de {pagina.total_paginas} — {pagina.total} {unidad}"
+
+
+def puede_retroceder(pagina: PaginaDocumentos) -> bool:
+    return pagina.pagina > 1
+
+
+def puede_avanzar(pagina: PaginaDocumentos) -> bool:
+    return pagina.pagina < pagina.total_paginas

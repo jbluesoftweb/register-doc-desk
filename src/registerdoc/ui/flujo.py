@@ -38,3 +38,10 @@ def cerrar_sesion(app: Aplicacion) -> None:
     finally:
         # Aunque el registro fallara, la persona vuelve al login (el error se le avisa).
         app.mostrar(PantallaLogin)
+
+
+def volver_al_inicio(app: Aplicacion) -> None:
+    """Vuelve a la pantalla de inicio (la sesion sigue abierta)."""
+    from registerdoc.ui.pantallas.inicio import PantallaInicio
+
+    app.mostrar(PantallaInicio)

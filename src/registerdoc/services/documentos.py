@@ -72,6 +72,11 @@ class ServicioDocumentos:
         self._autorizador.exigir(sesion, Permiso.DOCUMENTO_CONSULTAR)
         return self._documentos.buscar(filtro, pagina, tamano)
 
+    def anios(self, sesion: SesionUsuario) -> list[int]:
+        """Anios con documentos, para el filtro de la lista (del mas reciente al mas antiguo)."""
+        self._autorizador.exigir(sesion, Permiso.DOCUMENTO_CONSULTAR)
+        return self._documentos.anios()
+
     def resumen(self, sesion: SesionUsuario) -> ResumenDocumentos:
         """Contadores para la pantalla de inicio; "del anio" es el anio de hoy segun el reloj."""
         self._autorizador.exigir(sesion, Permiso.DOCUMENTO_CONSULTAR)

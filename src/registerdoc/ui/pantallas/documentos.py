@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import tkinter as tk
+from tkinter import ttk
+from typing import TYPE_CHECKING
+
+from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
+from registerdoc.ui.flujo import volver_al_inicio
+from registerdoc.ui.pantalla import Pantalla
+from registerdoc.ui.presentacion_documentos import (
+    ETIQUETA_TODOS,
+    construir_filtro,
+    fila_documento,
+    puede_avanzar,
+    puede_retroceder,
+    resumen_pagina,
+)
+
+if TYPE_CHECKING:
+    from registerdoc.ui.aplicacion import Aplicacion
+
+# (clave, titulo, ancho en pixeles). El asunto se estira cuando la ventana crece.
+COLUMNAS = (
+    ("fecha", "Fecha", 90),
+    ("tipo", "Tipo", 110),
+    ("indicativo", "Indicativo", 140),
+    ("asunto", "Asunto", 340),
+    ("folio", "Folio", 60),
+    ("estado", "Estado", 80),
+)
+
+
+class PantallaDocumentos(Pantalla):
+    """Lista de documentos: busqueda por asunto, filtros de anio y tipo, y paginacion."""
+
+    def __init__(self, padre: ttk.Frame, app: Aplicacion) -> None:
+        super().__init__(padre, app)
+        self._filtro = FiltroDocumentos()
+        self._pagina: PaginaDocumentos | None = None
+        self._nombres_por_tipo: dict[int, str] = {}
+        self._ids_por_tipo: dict[str, int] = {}
+        self._texto = tk.StringVar()
+        self._anio = tk.StringVar(value=ETIQUETA_TODOS)
+        self._tipo = tk.StringVar(value=ETIQUETA_TODOS)
+        self._resumen = tk.StringVar()
+
+        self._construir_cabecera()
+        self._construir_filtros()
+        self._construir_tabla()
+        self._construir_paginacion()
+
+        self._cargar_catalogos()
+        self._cargar(1)
+
+    # --- construccion ---
+
+    def _construir_cabecera(self) -> None:
+        cabecera = ttk.Frame(self)
+        cabecera.pack(fill="x")
+        ttk.Label(cabecera, text="Documentos", font=("Segoe UI", 18, "bold")).pack(side="left")
+        ttk.Button(
+            cabecera, text="Volver al inicio", command=lambda: volver_al_inicio(self.app)
+        ).pack(side="right")
+
+    def _construir_filtros(self) -> None:
+        filtros = ttk.Frame(self)
+        filtros.pack(fill="x", pady=(16, 8))
+
+        ttk.Label(filtros, text="Asunto").pack(side="left")
+        entrada = ttk.Entry(filtros, textvariable=self._texto, width=30)
+        entrada.pack(side="left", padx=(6, 16))
+        entrada.bind("<Return>", lambda _evento: self._al_buscar())
+
+        ttk.Label(filtros, text="Año").pack(side="left")
+        self._combo_anio = ttk.Combobox(
+            filtros, textvariable=self._anio, values=[ETIQUETA_TODOS], state="readonly", width=8
+        )
+        self._combo_anio.pack(side="left", padx=(6, 16))
+
+        ttk.Label(filtros, text="Tipo").pack(side="left")
+        self._combo_tipo = ttk.Combobox(
+            filtros, textvariable=self._tipo, values=[ETIQUETA_TODOS], state="readonly", width=16
+        )
+        self._combo_tipo.pack(side="left", padx=(6, 16))
+
+        ttk.Button(filtros, text="Buscar", command=self._al_buscar).pack(side="left")
+        ttk.Button(filtros, text="Limpiar", command=self._al_limpiar).pack(side="left", padx=(8, 0))
+        entrada.focus_set()
+
+    def _construir_tabla(self) -> None:
+        contenedor = ttk.Frame(self)
+        contenedor.pack(fill="both", expand=True)
+        self._tabla = ttk.Treeview(
+            contenedor,
+            columns=[clave for clave, _, _ in COLUMNAS],
+            show="headings",
+            selectmode="browse",
+            height=18,
+        )
+        for clave, titulo, ancho in COLUMNAS:
+            self._tabla.heading(clave, text=titulo)
+            self._tabla.column(clave, width=ancho, anchor="w", stretch=clave == "asunto")
+        self._tabla.tag_configure("anulado", foreground="gray50")
+        barra = ttk.Scrollbar(contenedor, orient="vertical", command=self._tabla.yview)
+        self._tabla.configure(yscrollcommand=barra.set)
+        barra.pack(side="right", fill="y")
+        self._tabla.pack(side="left", fill="both", expand=True)
+
+    def _construir_paginacion(self) -> None:
+        paginacion = ttk.Frame(self)
+        paginacion.pack(fill="x", pady=(8, 0))
+        self._anterior = ttk.Button(
+            paginacion, text="‹ Anterior", command=lambda: self._ir_a(-1), state="disabled"
+        )
+        self._anterior.pack(side="left")
+        ttk.Label(paginacion, textvariable=self._resumen).pack(side="left", padx=16)
+        self._siguiente = ttk.Button(
+            paginacion, text="Siguiente ›", command=lambda: self._ir_a(1), state="disabled"
+        )
+        self._siguiente.pack(side="left")
+
+    # --- datos ---
+
+    def _cargar_catalogos(self) -> None:
+        contexto = self.app.contexto
+        sesion = contexto.exigir_sesion()
+        tipos = self.intentar(lambda: contexto.tipos_doc.listar(sesion)).valor or []
+        anios = self.intentar(lambda: contexto.documentos.anios(sesion)).valor or []
+        self._nombres_por_tipo = {tipo.id: tipo.nombre for tipo in tipos if tipo.id is not None}
+        self._ids_por_tipo = {tipo.nombre: tipo.id for tipo in tipos if tipo.id is not None}
+        self._combo_anio.configure(values=[ETIQUETA_TODOS, *map(str, anios)])
+        self._combo_tipo.configure(values=[ETIQUETA_TODOS, *self._ids_por_tipo])
+
+    def _cargar(self, numero_pagina: int) -> None:
+        contexto = self.app.contexto
+        sesion = contexto.exigir_sesion()
+        resultado = self.intentar(
+            lambda: contexto.documentos.buscar(sesion, self._filtro, numero_pagina)
+        )
+        if resultado.ok and resultado.valor is not None:
+            self._mostrar(resultado.valor)
+
+    def _mostrar(self, pagina: PaginaDocumentos) -> None:
+        self._pagina = pagina
+        self._tabla.delete(*self._tabla.get_children())
+        for documento in pagina.documentos:
+            self._tabla.insert(
+                "",
+                "end",
+                iid=str(documento.id),
+                values=fila_documento(documento, self._nombres_por_tipo),
+                tags=("anulado",) if documento.anulado else (),
+            )
+        self._resumen.set(resumen_pagina(pagina))
+        self._anterior.configure(state="normal" if puede_retroceder(pagina) else "disabled")
+        self._siguiente.configure(state="normal" if puede_avanzar(pagina) else "disabled")
+
+    # --- acciones ---
+
+    def _al_buscar(self) -> None:
+        # El filtro se toma de los controles solo al buscar: cambiar de pagina no lo altera.
+        resultado = self.intentar(
+            lambda: construir_filtro(
+                self._texto.get(), self._anio.get(), self._tipo.get(), self._ids_por_tipo
+            )
+        )
+        if resultado.ok and resultado.valor is not None:
+            self._filtro = resultado.valor
+            self._cargar(1)
+
+    def _al_limpiar(self) -> None:
+        self._texto.set("")
+        self._anio.set(ETIQUETA_TODOS)
+        self._tipo.set(ETIQUETA_TODOS)
+        self._filtro = FiltroDocumentos()
+        self._cargar(1)
+
+    def _ir_a(self, desplazamiento: int) -> None:
+        if self._pagina is not None:
+            self._cargar(self._pagina.pagina + desplazamiento)

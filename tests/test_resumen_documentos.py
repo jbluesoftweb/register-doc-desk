@@ -99,3 +99,33 @@ def test_resumen_exige_sesion_valida_y_sin_clave_temporal(servicio, crear_sesion
     temporal = crear_sesion(Rol.SISTEMAS, debe_cambiar_clave=True)
     with pytest.raises(ClaveTemporalPendienteError):
         servicio.resumen(temporal)
+
+
+# --- anios para el filtro ---
+
+
+def test_anios_lista_los_anios_con_documentos_del_mas_reciente_al_mas_antiguo(
+    servicio, crear_sesion
+):
+    sistemas = crear_sesion(Rol.SISTEMAS)
+    assert servicio.anios(sistemas) == []
+    registrar(servicio, sistemas, date(2024, 3, 1))
+    registrar(servicio, sistemas, date(2026, 1, 1))
+    registrar(servicio, sistemas, date(2026, 6, 1))
+    registrar(servicio, sistemas, date(2025, 6, 1))
+
+    assert servicio.anios(sistemas) == [2026, 2025, 2024]
+
+
+@pytest.mark.parametrize("rol", list(Rol))
+def test_los_tres_roles_pueden_ver_los_anios(servicio, crear_sesion, rol):
+    assert servicio.anios(crear_sesion(rol)) == []
+
+
+def test_anios_exige_sesion_valida_y_sin_clave_temporal(servicio, crear_sesion):
+    fantasma = SesionUsuario(999, "fantasma", "Nadie", Rol.SISTEMAS, False)
+    with pytest.raises(SesionInvalidaError):
+        servicio.anios(fantasma)
+    temporal = crear_sesion(Rol.SISTEMAS, debe_cambiar_clave=True)
+    with pytest.raises(ClaveTemporalPendienteError):
+        servicio.anios(temporal)

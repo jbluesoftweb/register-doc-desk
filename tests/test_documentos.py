@@ -298,6 +298,7 @@ def test_el_servicio_no_ofrece_eliminar():
         "registrar",
         "buscar",
         "resumen",
+        "anios",
         "obtener",
         "editar",
         "anular",

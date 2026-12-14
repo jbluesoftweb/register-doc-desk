@@ -7,13 +7,16 @@ from registerdoc.repositories.documento_repositorio import ResumenDocumentos
 from registerdoc.ui.flujo import cerrar_sesion
 from registerdoc.ui.menu import opciones_para
 from registerdoc.ui.pantalla import Pantalla
+from registerdoc.ui.pantallas.documentos import PantallaDocumentos
 
 if TYPE_CHECKING:
     from registerdoc.ui.aplicacion import Aplicacion
 
 # Pantallas a las que lleva cada opcion del menu (por su clave). Se va llenando a medida
 # que se construyen; mientras una opcion no tenga pantalla, su boton aparece desactivado.
-DESTINOS: dict[str, type[Pantalla]] = {}
+DESTINOS: dict[str, type[Pantalla]] = {
+    "documentos": PantallaDocumentos,
+}
 
 
 class PantallaInicio(Pantalla):
