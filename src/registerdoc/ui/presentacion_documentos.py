@@ -1,4 +1,4 @@
-"""Textos y reglas de presentacion de la lista de documentos, sin Tkinter (asi se prueban)."""
+"""Textos y reglas de presentacion de los documentos, sin Tkinter (asi se prueban)."""
 
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
@@ -6,10 +6,27 @@ from datetime import date, datetime
 from registerdoc.domain.documento import Documento
 from registerdoc.domain.tipo_doc import TipoDoc
 from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
+from registerdoc.services.documentos import DetalleDocumento
 
 ETIQUETA_TODOS = "Todos"
 TEXTO_ANULADO = "ANULADO"
+TEXTO_VIGENTE = "Vigente"
 TIPO_DESCONOCIDO = "(desconocido)"
+USUARIO_DESCONOCIDO = "(usuario desconocido)"
+SIN_DATO = "—"
+
+FORMATO_FECHA = "%d/%m/%Y"
+FORMATO_FECHA_HORA = "%d/%m/%Y %H:%M"
+
+
+def formatear_fecha(fecha: date) -> str:
+    """Una fecha como dd/mm/aaaa, por ejemplo 07/03/2026."""
+    return fecha.strftime(FORMATO_FECHA)
+
+
+def formatear_fecha_hora(momento: datetime) -> str:
+    """Una fecha y hora como dd/mm/aaaa HH:MM (sin segundos), por ejemplo 07/03/2026 09:05."""
+    return momento.strftime(FORMATO_FECHA_HORA)
 
 
 def construir_filtro(
@@ -26,7 +43,7 @@ def fila_documento(
 ) -> tuple[str, str, str, str, str, str]:
     """Los textos de una fila de la tabla: fecha, tipo, indicativo, asunto, folio y estado."""
     return (
-        documento.fecha_doc.strftime("%d/%m/%Y"),
+        formatear_fecha(documento.fecha_doc),
         nombres_por_tipo.get(documento.tipo_doc_id, TIPO_DESCONOCIDO),
         documento.indicativo,
         documento.asunto,
@@ -62,7 +79,7 @@ def parsear_fecha(texto: str) -> date:
     if texto == "":
         raise ValueError("La fecha es obligatoria.")
     try:
-        return datetime.strptime(texto, "%d/%m/%Y").date()
+        return datetime.strptime(texto, FORMATO_FECHA).date()
     except ValueError:
         raise ValueError(
             "La fecha debe escribirse como dd/mm/aaaa y existir, por ejemplo 07/03/2026."
@@ -100,3 +117,42 @@ def puede_anular_documento(documento: Documento | None) -> bool:
 def puede_des_anular_documento(documento: Documento | None) -> bool:
     """El boton Des-anular solo se activa con un documento elegido que este anulado."""
     return documento is not None and documento.anulado
+
+
+def _quien_y_cuando(nombre: str | None, momento: datetime | None) -> str:
+    """'Nombre — dd/mm/aaaa HH:MM'. Sin momento (no pasa con datos validos) queda solo el nombre."""
+    quien = nombre or USUARIO_DESCONOCIDO
+    return quien if momento is None else f"{quien} {SIN_DATO} {formatear_fecha_hora(momento)}"
+
+
+def lineas_detalle(detalle: DetalleDocumento) -> list[tuple[str, str]]:
+    """Los pares (etiqueta, valor) de la ventana "Ver documento", en el orden en que se muestran.
+
+    "Última modificación" solo aparece si el documento se modificó alguna vez, y los datos de
+    anulación solo si está anulado. Los nombres que el servicio no encontró (None) se muestran
+    como TIPO_DESCONOCIDO o USUARIO_DESCONOCIDO.
+    """
+    documento = detalle.documento
+    lineas = [
+        ("Tipo", TIPO_DESCONOCIDO if detalle.tipo_nombre is None else detalle.tipo_nombre),
+        ("Indicativo", documento.indicativo),
+        ("Fecha del documento", formatear_fecha(documento.fecha_doc)),
+        ("Asunto", documento.asunto),
+        ("Folio", documento.folio or SIN_DATO),
+        ("Estado", TEXTO_ANULADO if documento.anulado else TEXTO_VIGENTE),
+        ("Registrado por", _quien_y_cuando(detalle.registrado_por, documento.creado_en)),
+    ]
+    if documento.modificado_en is not None:
+        modificacion = _quien_y_cuando(detalle.modificado_por, documento.modificado_en)
+        lineas.append(("Última modificación", modificacion))
+    if documento.anulado:
+        # Un Documento anulado siempre trae fecha y motivo (lo valida el dominio); SIN_DATO es
+        # solo por si acaso.
+        anulado_en = documento.anulado_en
+        fecha_anulacion = SIN_DATO if anulado_en is None else formatear_fecha_hora(anulado_en)
+        lineas += [
+            ("Anulado por", detalle.anulado_por or USUARIO_DESCONOCIDO),
+            ("Fecha de anulación", fecha_anulacion),
+            ("Motivo", documento.motivo_anulacion or SIN_DATO),
+        ]
+    return lineas

@@ -5,10 +5,16 @@ import pytest
 from registerdoc.domain.documento import Documento
 from registerdoc.domain.tipo_doc import TipoDoc
 from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
+from registerdoc.services.documentos import DetalleDocumento
 from registerdoc.ui.presentacion_documentos import (
     ETIQUETA_TODOS,
+    TIPO_DESCONOCIDO,
+    USUARIO_DESCONOCIDO,
     construir_filtro,
     fila_documento,
+    formatear_fecha,
+    formatear_fecha_hora,
+    lineas_detalle,
     normalizar_asunto,
     numero_de_fila,
     parsear_fecha,
@@ -216,3 +222,125 @@ def test_un_documento_vigente_se_puede_anular_pero_no_des_anular():
 def test_un_documento_anulado_se_puede_des_anular_pero_no_anular():
     assert puede_anular_documento(_anulado()) is False
     assert puede_des_anular_documento(_anulado()) is True
+
+
+# --- formatear_fecha / formatear_fecha_hora ---
+
+
+def test_formatear_fecha_usa_dia_mes_anio_con_ceros():
+    assert formatear_fecha(date(2026, 3, 7)) == "07/03/2026"
+
+
+def test_formatear_fecha_hora_usa_24_horas_y_no_muestra_segundos():
+    assert formatear_fecha_hora(datetime(2026, 3, 7, 9, 5, 59)) == "07/03/2026 09:05"
+    assert formatear_fecha_hora(datetime(2026, 12, 31, 23, 0)) == "31/12/2026 23:00"
+
+
+def test_formatear_fecha_es_el_inverso_de_parsear_fecha():
+    assert parsear_fecha(formatear_fecha(date(2024, 2, 29))) == date(2024, 2, 29)
+
+
+# --- lineas_detalle ---
+
+REGISTRADO_EN = datetime(2026, 3, 7, 9, 5, 30)
+MODIFICADO_EN = datetime(2026, 3, 8, 14, 30)
+ANULADO_EN = datetime(2026, 3, 9, 16, 45)
+
+
+def detalle(doc=None, **nombres):
+    if doc is None:
+        doc = documento(creado_por=1, creado_en=REGISTRADO_EN)
+    datos = {
+        "tipo_nombre": "Oficio",
+        "registrado_por": "Ana Perez",
+        "modificado_por": None,
+        "anulado_por": None,
+    }
+    datos.update(nombres)
+    return DetalleDocumento(documento=doc, **datos)
+
+
+def detalle_anulado(**nombres):
+    doc = documento(creado_por=1, creado_en=REGISTRADO_EN)
+    doc.anular(2, "Emitido por error", ANULADO_EN)
+    nombres.setdefault("modificado_por", "Carla Diaz")
+    nombres.setdefault("anulado_por", "Carla Diaz")
+    return detalle(doc, **nombres)
+
+
+def test_detalle_de_un_documento_vigente_nunca_modificado():
+    assert lineas_detalle(detalle()) == [
+        ("Tipo", "Oficio"),
+        ("Indicativo", "OF-001-2026"),
+        ("Fecha del documento", "07/03/2026"),
+        ("Asunto", "Solicitud de materiales"),
+        ("Folio", "3"),
+        ("Estado", "Vigente"),
+        ("Registrado por", "Ana Perez — 07/03/2026 09:05"),
+    ]
+
+
+def test_detalle_de_un_documento_modificado_muestra_la_ultima_modificacion():
+    doc = documento(
+        creado_por=1, creado_en=REGISTRADO_EN, modificado_por=2, modificado_en=MODIFICADO_EN
+    )
+    lineas = dict(lineas_detalle(detalle(doc, modificado_por="Beto Rios")))
+    assert lineas["Última modificación"] == "Beto Rios — 08/03/2026 14:30"
+    assert lineas["Estado"] == "Vigente"
+    assert "Anulado por" not in lineas
+
+
+def test_detalle_de_un_documento_anulado_muestra_los_datos_de_anulacion():
+    lineas = dict(lineas_detalle(detalle_anulado()))
+    assert lineas["Estado"] == "ANULADO"
+    assert lineas["Anulado por"] == "Carla Diaz"
+    assert lineas["Fecha de anulación"] == "09/03/2026 16:45"
+    assert lineas["Motivo"] == "Emitido por error"
+    # Anular tambien cuenta como modificacion.
+    assert lineas["Última modificación"] == "Carla Diaz — 09/03/2026 16:45"
+
+
+def test_el_orden_de_las_etiquetas_es_el_pedido():
+    etiquetas = [etiqueta for etiqueta, _ in lineas_detalle(detalle_anulado())]
+    assert etiquetas == [
+        "Tipo",
+        "Indicativo",
+        "Fecha del documento",
+        "Asunto",
+        "Folio",
+        "Estado",
+        "Registrado por",
+        "Última modificación",
+        "Anulado por",
+        "Fecha de anulación",
+        "Motivo",
+    ]
+
+
+def test_un_folio_vacio_se_muestra_como_raya():
+    doc = documento(folio="", creado_por=1, creado_en=REGISTRADO_EN)
+    assert dict(lineas_detalle(detalle(doc)))["Folio"] == "—"
+
+
+def test_los_nombres_que_no_se_encontraron_se_muestran_como_desconocidos():
+    lineas = dict(
+        lineas_detalle(
+            detalle_anulado(
+                tipo_nombre=None, registrado_por=None, modificado_por=None, anulado_por=None
+            )
+        )
+    )
+    assert lineas["Tipo"] == TIPO_DESCONOCIDO
+    assert lineas["Registrado por"] == f"{USUARIO_DESCONOCIDO} — 07/03/2026 09:05"
+    assert lineas["Última modificación"] == f"{USUARIO_DESCONOCIDO} — 09/03/2026 16:45"
+    assert lineas["Anulado por"] == USUARIO_DESCONOCIDO
+
+
+def test_usuario_desconocido_es_el_texto_acordado():
+    assert USUARIO_DESCONOCIDO == "(usuario desconocido)"
+
+
+def test_sin_fecha_de_registro_se_muestra_solo_el_nombre():
+    # No pasa con datos guardados (el repositorio exige creado_en), pero no debe romper.
+    doc = documento()
+    assert dict(lineas_detalle(detalle(doc)))["Registrado por"] == "Ana Perez"
