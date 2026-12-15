@@ -3,6 +3,7 @@ from datetime import date, datetime
 import pytest
 
 from registerdoc.domain.documento import Documento
+from registerdoc.domain.tipo_doc import TipoDoc
 from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
 from registerdoc.ui.presentacion_documentos import (
     ETIQUETA_TODOS,
@@ -12,8 +13,10 @@ from registerdoc.ui.presentacion_documentos import (
     numero_de_fila,
     parsear_fecha,
     puede_avanzar,
+    puede_editar_documento,
     puede_retroceder,
     resumen_pagina,
+    tipos_para_editar,
 )
 
 TIPOS = {"Oficio": 1, "Informe": 2}
@@ -152,3 +155,38 @@ def test_la_numeracion_sigue_contando_entre_paginas():
     assert numero_de_fila(primera, 24) == 25
     assert numero_de_fila(segunda, 0) == 26
     assert numero_de_fila(segunda, 19) == 45
+
+
+# --- tipos_para_editar ---
+
+
+def test_al_editar_se_ofrecen_los_tipos_activos():
+    tipos = [TipoDoc("Oficio", id=1), TipoDoc("Informe", id=2)]
+    assert tipos_para_editar(tipos, 1) == {"Oficio": 1, "Informe": 2}
+
+
+def test_al_editar_se_conserva_el_tipo_actual_aunque_este_desactivado():
+    tipos = [TipoDoc("Oficio", id=1), TipoDoc("Memorando", activo=False, id=3)]
+    assert tipos_para_editar(tipos, 3) == {"Oficio": 1, "Memorando": 3}
+
+
+def test_al_editar_no_se_ofrecen_otros_tipos_desactivados():
+    tipos = [TipoDoc("Oficio", id=1), TipoDoc("Memorando", activo=False, id=3)]
+    assert tipos_para_editar(tipos, 1) == {"Oficio": 1}
+
+
+# --- puede_editar_documento ---
+
+
+def test_sin_documento_elegido_no_se_puede_editar():
+    assert puede_editar_documento(None) is False
+
+
+def test_un_documento_vigente_se_puede_editar():
+    assert puede_editar_documento(documento()) is True
+
+
+def test_un_documento_anulado_no_se_puede_editar():
+    anulado = documento()
+    anulado.anular(1, "Error de digitacion", datetime(2026, 3, 8, 10, 0))
+    assert puede_editar_documento(anulado) is False

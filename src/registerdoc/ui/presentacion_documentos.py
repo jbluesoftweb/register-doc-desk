@@ -1,9 +1,10 @@
 """Textos y reglas de presentacion de la lista de documentos, sin Tkinter (asi se prueban)."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 
 from registerdoc.domain.documento import Documento
+from registerdoc.domain.tipo_doc import TipoDoc
 from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
 
 ETIQUETA_TODOS = "Todos"
@@ -71,3 +72,21 @@ def parsear_fecha(texto: str) -> date:
 def normalizar_asunto(texto: str) -> str:
     """Deja el asunto en una sola linea: los saltos de linea y espacios repetidos pasan a uno."""
     return " ".join(texto.split())
+
+
+def tipos_para_editar(tipos: Sequence[TipoDoc], tipo_actual_id: int) -> dict[str, int]:
+    """Los tipos que se ofrecen al editar un documento, como {nombre: id}.
+
+    Son los activos, mas el tipo que el documento ya tiene aunque se haya desactivado: asi se
+    puede seguir editando sin tener que cambiarle el tipo, pero no se puede pasar a uno inactivo.
+    """
+    return {
+        tipo.nombre: tipo.id
+        for tipo in tipos
+        if tipo.id is not None and (tipo.activo or tipo.id == tipo_actual_id)
+    }
+
+
+def puede_editar_documento(documento: Documento | None) -> bool:
+    """El boton Editar solo se activa con un documento elegido que no este anulado."""
+    return documento is not None and not documento.anulado

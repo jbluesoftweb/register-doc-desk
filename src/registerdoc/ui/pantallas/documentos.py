@@ -4,9 +4,12 @@ import tkinter as tk
 from tkinter import ttk
 from typing import TYPE_CHECKING
 
+from registerdoc.domain.documento import Documento
+from registerdoc.domain.permisos import Permiso, rol_tiene_permiso
 from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
 from registerdoc.ui.flujo import volver_al_inicio
 from registerdoc.ui.pantalla import Pantalla
+from registerdoc.ui.pantallas.edicion_documento import PantallaEdicionDocumento
 from registerdoc.ui.pantallas.registro_documento import PantallaRegistroDocumento
 from registerdoc.ui.presentacion_documentos import (
     ETIQUETA_TODOS,
@@ -14,6 +17,7 @@ from registerdoc.ui.presentacion_documentos import (
     fila_documento,
     numero_de_fila,
     puede_avanzar,
+    puede_editar_documento,
     puede_retroceder,
     resumen_pagina,
 )
@@ -40,6 +44,8 @@ class PantallaDocumentos(Pantalla):
         super().__init__(padre, app)
         self._filtro = FiltroDocumentos()
         self._pagina: PaginaDocumentos | None = None
+        self._documentos_por_id: dict[int, Documento] = {}
+        self._boton_editar: ttk.Button | None = None
         self._nombres_por_tipo: dict[int, str] = {}
         self._ids_por_tipo: dict[str, int] = {}
         self._texto = tk.StringVar()
@@ -72,6 +78,15 @@ class PantallaDocumentos(Pantalla):
             text="Registrar documento",
             command=lambda: self.app.mostrar(PantallaRegistroDocumento),
         ).pack(side="right", padx=(0, 8))
+
+        # El boton solo se muestra a quien puede editar. Es una comodidad: el servicio vuelve a
+        # comprobar el permiso al guardar.
+        sesion = self.app.contexto.exigir_sesion()
+        if rol_tiene_permiso(sesion.rol, Permiso.DOCUMENTO_EDITAR):
+            self._boton_editar = ttk.Button(
+                cabecera, text="Editar documento", command=self._al_editar, state="disabled"
+            )
+            self._boton_editar.pack(side="right", padx=(0, 8))
 
     def _construir_filtros(self) -> None:
         filtros = ttk.Frame(self)
@@ -117,6 +132,7 @@ class PantallaDocumentos(Pantalla):
                 stretch=clave == "asunto",
             )
         self._tabla.tag_configure("anulado", foreground="gray50")
+        self._tabla.bind("<<TreeviewSelect>>", lambda _evento: self._actualizar_boton_editar())
         barra = ttk.Scrollbar(contenedor, orient="vertical", command=self._tabla.yview)
         self._tabla.configure(yscrollcommand=barra.set)
         barra.pack(side="right", fill="y")
@@ -158,6 +174,7 @@ class PantallaDocumentos(Pantalla):
 
     def _mostrar(self, pagina: PaginaDocumentos) -> None:
         self._pagina = pagina
+        self._documentos_por_id = {d.id: d for d in pagina.documentos if d.id is not None}
         self._tabla.delete(*self._tabla.get_children())
         for posicion, documento in enumerate(pagina.documentos):
             self._tabla.insert(
@@ -173,6 +190,32 @@ class PantallaDocumentos(Pantalla):
         self._resumen.set(resumen_pagina(pagina))
         self._anterior.configure(state="normal" if puede_retroceder(pagina) else "disabled")
         self._siguiente.configure(state="normal" if puede_avanzar(pagina) else "disabled")
+        self._actualizar_boton_editar()
+
+    # --- edicion ---
+
+    def _documento_elegido(self) -> Documento | None:
+        elegidos = self._tabla.selection()
+        if not elegidos:
+            return None
+        return self._documentos_por_id.get(int(elegidos[0]))
+
+    def _actualizar_boton_editar(self) -> None:
+        if self._boton_editar is not None:
+            activo = puede_editar_documento(self._documento_elegido())
+            self._boton_editar.configure(state="normal" if activo else "disabled")
+
+    def _al_editar(self) -> None:
+        elegido = self._documento_elegido()
+        if elegido is None or elegido.id is None:
+            return
+        documento_id = elegido.id
+        contexto = self.app.contexto
+        sesion = contexto.exigir_sesion()
+        # Se vuelve a leer: asi se edita lo que hay ahora en la base y no lo que se vio al cargar.
+        resultado = self.intentar(lambda: contexto.documentos.obtener(sesion, documento_id))
+        if resultado.ok and resultado.valor is not None:
+            self.app.mostrar(PantallaEdicionDocumento, documento=resultado.valor)
 
     # --- acciones ---
 
