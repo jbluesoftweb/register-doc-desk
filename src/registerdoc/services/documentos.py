@@ -1,6 +1,6 @@
 import sqlite3
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 
 from registerdoc.domain.documento import Documento
@@ -14,8 +14,24 @@ from registerdoc.repositories.documento_repositorio import (
 )
 from registerdoc.repositories.errores import RegistroNoEncontradoError
 from registerdoc.repositories.tipo_doc_repositorio import TipoDocRepositorio
+from registerdoc.repositories.usuario_repositorio import UsuarioRepositorio
 from registerdoc.services.autenticacion import SesionUsuario
 from registerdoc.services.autorizacion import Autorizador
+
+
+@dataclass(frozen=True)
+class DetalleDocumento:
+    """Un documento con los nombres que hacen falta para mostrarlo completo.
+
+    Cada nombre es None si no se encontro (tipo o usuario inexistente, o no aplica: por
+    ejemplo `anulado_por` en un documento vigente). Que texto mostrar lo decide la interfaz.
+    """
+
+    documento: Documento
+    tipo_nombre: str | None
+    registrado_por: str | None
+    modificado_por: str | None
+    anulado_por: str | None
 
 
 class ServicioDocumentos:
@@ -35,6 +51,7 @@ class ServicioDocumentos:
         self._autorizador = Autorizador(conexion)
         self._documentos = DocumentoRepositorio(conexion)
         self._tipos = TipoDocRepositorio(conexion)
+        self._usuarios = UsuarioRepositorio(conexion)
         self._reloj = reloj
 
     def registrar(
@@ -85,6 +102,37 @@ class ServicioDocumentos:
     def obtener(self, sesion: SesionUsuario, documento_id: int) -> Documento:
         self._autorizador.exigir(sesion, Permiso.DOCUMENTO_CONSULTAR)
         return self._leer(documento_id)
+
+    def detalle(self, sesion: SesionUsuario, documento_id: int) -> DetalleDocumento:
+        """Todo lo que se muestra en "Ver documento". Solo lee: no modifica nada.
+
+        Los nombres de quien registro, modifico o anulo se resuelven aqui, asi cualquier rol
+        que pueda consultar los ve sin necesitar permiso para administrar usuarios.
+        """
+        self._autorizador.exigir(sesion, Permiso.DOCUMENTO_CONSULTAR)
+        documento = self._leer(documento_id)
+        tipo = self._tipos.obtener_por_id(documento.tipo_doc_id)
+        ids = [
+            usuario_id
+            for usuario_id in (
+                documento.creado_por,
+                documento.modificado_por,
+                documento.anulado_por,
+            )
+            if usuario_id is not None
+        ]
+        nombres = self._usuarios.nombres_por_ids(ids)
+
+        def nombre(usuario_id: int | None) -> str | None:
+            return None if usuario_id is None else nombres.get(usuario_id)
+
+        return DetalleDocumento(
+            documento=documento,
+            tipo_nombre=None if tipo is None else tipo.nombre,
+            registrado_por=nombre(documento.creado_por),
+            modificado_por=nombre(documento.modificado_por),
+            anulado_por=nombre(documento.anulado_por),
+        )
 
     def editar(
         self,

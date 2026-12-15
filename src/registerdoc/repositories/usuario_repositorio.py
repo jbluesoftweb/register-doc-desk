@@ -124,5 +124,22 @@ class UsuarioRepositorio:
         consulta += " ORDER BY username"
         return [_a_entidad(fila) for fila in self._conexion.execute(consulta, parametros)]
 
+    def nombres_por_ids(self, ids: Collection[int]) -> dict[int, str]:
+        """Nombre completo de cada id pedido, como {id: nombre}; los ids que no existen se omiten.
+
+        Solo lee id y nombre_completo (nunca la clave): sirve para mostrar quien hizo algo sin
+        dar acceso al resto de los datos del usuario.
+        """
+        unicos = sorted(set(ids))
+        if not unicos:
+            return {}
+        # Al texto de la consulta solo se agregan marcadores "?"; los valores viajan aparte,
+        # como parametros. Por eso se silencia S608 (aviso de SQL armado con texto).
+        marcadores = ", ".join("?" * len(unicos))
+        consulta = f"SELECT id, nombre_completo FROM usuario WHERE id IN ({marcadores})"  # noqa: S608
+        return {
+            fila["id"]: fila["nombre_completo"] for fila in self._conexion.execute(consulta, unicos)
+        }
+
     def contar(self) -> int:
         return self._conexion.execute("SELECT COUNT(*) FROM usuario").fetchone()[0]

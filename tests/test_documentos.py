@@ -10,7 +10,7 @@ from registerdoc.repositories.errores import RegistroNoEncontradoError
 from registerdoc.repositories.tipo_doc_repositorio import TipoDocRepositorio
 from registerdoc.repositories.usuario_repositorio import UsuarioRepositorio
 from registerdoc.services.autenticacion import SesionUsuario
-from registerdoc.services.documentos import ServicioDocumentos
+from registerdoc.services.documentos import DetalleDocumento, ServicioDocumentos
 from registerdoc.services.errores import (
     ClaveTemporalPendienteError,
     PermisoDenegadoError,
@@ -35,7 +35,8 @@ def servicio(conexion):
 def crear_sesion(conexion):
     def _crear(rol, **datos):
         datos.setdefault("debe_cambiar_clave", False)
-        usuario = Usuario(rol.name.lower(), "Nombre", rol, "hash", "sal", **datos)
+        nombre = datos.pop("nombre_completo", "Nombre")
+        usuario = Usuario(rol.name.lower(), nombre, rol, "hash", "sal", **datos)
         creado = UsuarioRepositorio(conexion).crear(usuario)
         conexion.commit()
         return SesionUsuario(creado.id, creado.username, creado.nombre_completo, rol, False)
@@ -289,6 +290,96 @@ def test_anular_un_documento_inexistente_da_error(servicio, admin):
         servicio.des_anular(admin, 999)
 
 
+# --- detalle ---
+
+
+@pytest.mark.parametrize("rol", list(Rol))
+def test_los_tres_roles_ven_el_detalle_con_el_nombre_de_quien_registro(servicio, crear_sesion, rol):
+    autor = crear_sesion(rol, nombre_completo="Ana Perez")
+    documento = registrar(servicio, autor)
+
+    detalle = servicio.detalle(autor, documento.id)
+
+    assert detalle == DetalleDocumento(
+        documento=documento,
+        tipo_nombre="Oficio",
+        registrado_por="Ana Perez",
+        modificado_por=None,  # nunca se modifico
+        anulado_por=None,
+    )
+
+
+def test_registrador_ve_quien_modifico_y_quien_anulo(servicio, crear_sesion):
+    registrador = crear_sesion(Rol.REGISTRADOR, nombre_completo="Ana Perez")
+    admin = crear_sesion(Rol.ADMIN, nombre_completo="Beto Rios")
+    sistemas = crear_sesion(Rol.SISTEMAS, nombre_completo="Carla Diaz")
+    documento = registrar(servicio, registrador)
+    servicio.editar(
+        admin, documento.id, OFICIO, "OF-001-2026", date(2026, 12, 1), "Asunto corregido"
+    )
+    servicio.anular(sistemas, documento.id, "Emitido por error")
+
+    detalle = servicio.detalle(registrador, documento.id)
+
+    assert detalle.registrado_por == "Ana Perez"
+    assert detalle.anulado_por == "Carla Diaz"
+    assert detalle.modificado_por == "Carla Diaz"  # anular tambien cuenta como modificacion
+    assert detalle.documento.anulado is True
+    assert detalle.documento.motivo_anulacion == "Emitido por error"
+    assert detalle.documento.anulado_en == AHORA
+    assert detalle.documento.asunto == "Asunto corregido"
+
+
+def test_detalle_con_un_usuario_o_tipo_que_ya_no_existe_da_none(servicio, registrador, conexion):
+    documento = registrar(servicio, registrador)
+    # Simula datos antiguos o dañados: se apagan las llaves foraneas solo en esta prueba.
+    conexion.execute("PRAGMA foreign_keys = OFF")
+    conexion.execute(
+        "UPDATE registro_doc SET creado_por = 999, tipo_doc_id = 999 WHERE id = ?", (documento.id,)
+    )
+    conexion.commit()
+
+    detalle = servicio.detalle(registrador, documento.id)
+
+    assert detalle.registrado_por is None
+    assert detalle.tipo_nombre is None
+
+
+def test_detalle_de_un_documento_inexistente_da_error(servicio, registrador):
+    with pytest.raises(RegistroNoEncontradoError):
+        servicio.detalle(registrador, 999)
+
+
+def test_detalle_no_modifica_nada(servicio, registrador, admin, conexion):
+    documento = registrar(servicio, registrador)
+    servicio.anular(admin, documento.id, "Emitido por error")
+    cambios_antes = conexion.total_changes
+
+    servicio.detalle(registrador, documento.id)
+    servicio.detalle(admin, documento.id)
+
+    assert conexion.total_changes == cambios_antes
+    assert conexion.in_transaction is False  # tampoco deja una transaccion abierta
+
+
+def test_detalle_con_sesion_invalida_o_clave_temporal_da_error(servicio, registrador, crear_sesion):
+    documento = registrar(servicio, registrador)
+    fantasma = SesionUsuario(999, "fantasma", "Nadie", Rol.SISTEMAS, False)
+    with pytest.raises(SesionInvalidaError):
+        servicio.detalle(fantasma, documento.id)
+    temporal = crear_sesion(Rol.SISTEMAS, debe_cambiar_clave=True)
+    with pytest.raises(ClaveTemporalPendienteError):
+        servicio.detalle(temporal, documento.id)
+
+
+def test_detalle_de_un_usuario_desactivado_da_sesion_invalida(servicio, crear_sesion):
+    autor = crear_sesion(Rol.ADMIN)
+    documento = registrar(servicio, autor)
+    otro = crear_sesion(Rol.REGISTRADOR, activo=False)
+    with pytest.raises(SesionInvalidaError):
+        servicio.detalle(otro, documento.id)
+
+
 # --- sesion y archivo ---
 
 
@@ -300,6 +391,7 @@ def test_el_servicio_no_ofrece_eliminar():
         "resumen",
         "anios",
         "obtener",
+        "detalle",
         "editar",
         "anular",
         "des_anular",

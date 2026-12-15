@@ -153,3 +153,47 @@ def test_no_se_puede_eliminar_un_usuario_aunque_se_intente_por_sql(conexion, rep
     repo.crear(nuevo())
     with pytest.raises(sqlite3.IntegrityError):
         conexion.execute("DELETE FROM usuario WHERE username = 'ana'")
+
+
+# --- nombres_por_ids ---
+
+
+def test_nombres_por_ids_devuelve_el_nombre_de_cada_id_y_omite_los_inexistentes(repo):
+    ana = repo.crear(nuevo("ana"))
+    beto = repo.crear(
+        Usuario("beto", "Beto Rios", Rol.ADMIN, "hash-de-prueba", "sal-de-prueba", activo=False)
+    )
+    assert repo.nombres_por_ids([ana.id, beto.id, 999]) == {
+        ana.id: "Ana Perez",
+        beto.id: "Beto Rios",  # un usuario desactivado conserva su nombre
+    }
+
+
+def test_nombres_por_ids_sin_ids_no_consulta_la_base(repo, conexion):
+    consultas = []
+    conexion.set_trace_callback(consultas.append)
+    assert repo.nombres_por_ids([]) == {}
+    assert consultas == []
+
+
+def test_nombres_por_ids_usa_ids_unicos_y_solo_lee_id_y_nombre(repo, conexion):
+    ana = repo.crear(nuevo("ana"))
+    consultas = []
+    conexion.set_trace_callback(consultas.append)
+
+    assert repo.nombres_por_ids([ana.id, ana.id, ana.id]) == {ana.id: "Ana Perez"}
+
+    conexion.set_trace_callback(None)
+    assert len(consultas) == 1
+    consulta = " ".join(consultas[0].split())
+    assert consulta.startswith("SELECT id, nombre_completo FROM usuario WHERE id IN (")
+    # El rastro muestra la consulta ya con los valores: un solo id, aunque se pidio tres veces.
+    assert consulta.endswith(f"IN ({ana.id})")
+    assert "password" not in consulta
+    assert "*" not in consulta
+
+
+def test_nombres_por_ids_no_se_deja_inyectar_sql(repo):
+    ana = repo.crear(nuevo("ana"))
+    # El texto viaja como un valor mas (no como SQL), asi que no coincide con ningun id.
+    assert repo.nombres_por_ids([f"{ana.id}) OR (1=1"]) == {}
