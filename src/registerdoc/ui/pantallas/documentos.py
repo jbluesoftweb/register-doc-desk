@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, simpledialog, ttk
 from typing import TYPE_CHECKING
 
-from registerdoc.domain.documento import Documento
+from registerdoc.domain.documento import MOTIVO_MINIMO, Documento
 from registerdoc.domain.permisos import Permiso, rol_tiene_permiso
 from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
 from registerdoc.ui.flujo import volver_al_inicio
@@ -16,7 +16,9 @@ from registerdoc.ui.presentacion_documentos import (
     construir_filtro,
     fila_documento,
     numero_de_fila,
+    puede_anular_documento,
     puede_avanzar,
+    puede_des_anular_documento,
     puede_editar_documento,
     puede_retroceder,
     resumen_pagina,
@@ -46,6 +48,8 @@ class PantallaDocumentos(Pantalla):
         self._pagina: PaginaDocumentos | None = None
         self._documentos_por_id: dict[int, Documento] = {}
         self._boton_editar: ttk.Button | None = None
+        self._boton_anular: ttk.Button | None = None
+        self._boton_des_anular: ttk.Button | None = None
         self._nombres_por_tipo: dict[int, str] = {}
         self._ids_por_tipo: dict[str, int] = {}
         self._texto = tk.StringVar()
@@ -87,6 +91,15 @@ class PantallaDocumentos(Pantalla):
                 cabecera, text="Editar documento", command=self._al_editar, state="disabled"
             )
             self._boton_editar.pack(side="right", padx=(0, 8))
+        if rol_tiene_permiso(sesion.rol, Permiso.DOCUMENTO_ANULAR):
+            self._boton_des_anular = ttk.Button(
+                cabecera, text="Des-anular", command=self._al_des_anular, state="disabled"
+            )
+            self._boton_des_anular.pack(side="right", padx=(0, 8))
+            self._boton_anular = ttk.Button(
+                cabecera, text="Anular", command=self._al_anular, state="disabled"
+            )
+            self._boton_anular.pack(side="right", padx=(0, 8))
 
     def _construir_filtros(self) -> None:
         filtros = ttk.Frame(self)
@@ -132,7 +145,7 @@ class PantallaDocumentos(Pantalla):
                 stretch=clave == "asunto",
             )
         self._tabla.tag_configure("anulado", foreground="gray50")
-        self._tabla.bind("<<TreeviewSelect>>", lambda _evento: self._actualizar_boton_editar())
+        self._tabla.bind("<<TreeviewSelect>>", lambda _evento: self._actualizar_botones_de_fila())
         barra = ttk.Scrollbar(contenedor, orient="vertical", command=self._tabla.yview)
         self._tabla.configure(yscrollcommand=barra.set)
         barra.pack(side="right", fill="y")
@@ -190,7 +203,7 @@ class PantallaDocumentos(Pantalla):
         self._resumen.set(resumen_pagina(pagina))
         self._anterior.configure(state="normal" if puede_retroceder(pagina) else "disabled")
         self._siguiente.configure(state="normal" if puede_avanzar(pagina) else "disabled")
-        self._actualizar_boton_editar()
+        self._actualizar_botones_de_fila()
 
     # --- edicion ---
 
@@ -200,10 +213,17 @@ class PantallaDocumentos(Pantalla):
             return None
         return self._documentos_por_id.get(int(elegidos[0]))
 
-    def _actualizar_boton_editar(self) -> None:
-        if self._boton_editar is not None:
-            activo = puede_editar_documento(self._documento_elegido())
-            self._boton_editar.configure(state="normal" if activo else "disabled")
+    def _actualizar_botones_de_fila(self) -> None:
+        """Activa o desactiva Editar, Anular y Des-anular segun la fila elegida."""
+        elegido = self._documento_elegido()
+        botones = (
+            (self._boton_editar, puede_editar_documento(elegido)),
+            (self._boton_anular, puede_anular_documento(elegido)),
+            (self._boton_des_anular, puede_des_anular_documento(elegido)),
+        )
+        for boton, activo in botones:
+            if boton is not None:
+                boton.configure(state="normal" if activo else "disabled")
 
     def _al_editar(self) -> None:
         elegido = self._documento_elegido()
@@ -216,6 +236,48 @@ class PantallaDocumentos(Pantalla):
         resultado = self.intentar(lambda: contexto.documentos.obtener(sesion, documento_id))
         if resultado.ok and resultado.valor is not None:
             self.app.mostrar(PantallaEdicionDocumento, documento=resultado.valor)
+
+    # --- anulacion ---
+
+    def _al_anular(self) -> None:
+        elegido = self._documento_elegido()
+        if elegido is None or elegido.id is None:
+            return
+        documento_id = elegido.id
+        motivo = simpledialog.askstring(
+            "Anular documento",
+            f"Motivo para anular {elegido.indicativo}\n(minimo {MOTIVO_MINIMO} caracteres):",
+            parent=self,
+        )
+        if motivo is None:  # la persona cancelo
+            return
+        contexto = self.app.contexto
+        sesion = contexto.exigir_sesion()
+        resultado = self.intentar(lambda: contexto.documentos.anular(sesion, documento_id, motivo))
+        if resultado.ok:
+            self._recargar()
+
+    def _al_des_anular(self) -> None:
+        elegido = self._documento_elegido()
+        if elegido is None or elegido.id is None:
+            return
+        documento_id = elegido.id
+        confirmado = messagebox.askyesno(
+            "Des-anular documento",
+            f"¿Des-anular {elegido.indicativo}?\nVolvera a quedar vigente.",
+            parent=self,
+        )
+        if not confirmado:
+            return
+        contexto = self.app.contexto
+        sesion = contexto.exigir_sesion()
+        resultado = self.intentar(lambda: contexto.documentos.des_anular(sesion, documento_id))
+        if resultado.ok:
+            self._recargar()
+
+    def _recargar(self) -> None:
+        """Vuelve a leer la pagina que se esta viendo, para mostrar el cambio."""
+        self._cargar(self._pagina.pagina if self._pagina is not None else 1)
 
     # --- acciones ---
 

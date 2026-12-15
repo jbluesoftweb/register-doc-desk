@@ -12,7 +12,9 @@ from registerdoc.ui.presentacion_documentos import (
     normalizar_asunto,
     numero_de_fila,
     parsear_fecha,
+    puede_anular_documento,
     puede_avanzar,
+    puede_des_anular_documento,
     puede_editar_documento,
     puede_retroceder,
     resumen_pagina,
@@ -190,3 +192,27 @@ def test_un_documento_anulado_no_se_puede_editar():
     anulado = documento()
     anulado.anular(1, "Error de digitacion", datetime(2026, 3, 8, 10, 0))
     assert puede_editar_documento(anulado) is False
+
+
+# --- puede_anular_documento / puede_des_anular_documento ---
+
+
+def _anulado():
+    anulado = documento()
+    anulado.anular(1, "Error de digitacion", datetime(2026, 3, 8, 10, 0))
+    return anulado
+
+
+def test_sin_documento_elegido_no_se_puede_anular_ni_des_anular():
+    assert puede_anular_documento(None) is False
+    assert puede_des_anular_documento(None) is False
+
+
+def test_un_documento_vigente_se_puede_anular_pero_no_des_anular():
+    assert puede_anular_documento(documento()) is True
+    assert puede_des_anular_documento(documento()) is False
+
+
+def test_un_documento_anulado_se_puede_des_anular_pero_no_anular():
+    assert puede_anular_documento(_anulado()) is False
+    assert puede_des_anular_documento(_anulado()) is True

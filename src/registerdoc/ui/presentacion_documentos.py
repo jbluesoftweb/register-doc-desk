@@ -90,3 +90,13 @@ def tipos_para_editar(tipos: Sequence[TipoDoc], tipo_actual_id: int) -> dict[str
 def puede_editar_documento(documento: Documento | None) -> bool:
     """El boton Editar solo se activa con un documento elegido que no este anulado."""
     return documento is not None and not documento.anulado
+
+
+def puede_anular_documento(documento: Documento | None) -> bool:
+    """El boton Anular solo se activa con un documento elegido que siga vigente."""
+    return documento is not None and not documento.anulado
+
+
+def puede_des_anular_documento(documento: Documento | None) -> bool:
+    """El boton Des-anular solo se activa con un documento elegido que este anulado."""
+    return documento is not None and documento.anulado
