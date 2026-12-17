@@ -7,7 +7,11 @@ from registerdoc.repositories.errores import RegistroDuplicadoError, RegistroNoE
 from registerdoc.repositories.tipo_doc_repositorio import TipoDocRepositorio
 from registerdoc.repositories.usuario_repositorio import UsuarioRepositorio
 from registerdoc.services.autenticacion import SesionUsuario
-from registerdoc.services.errores import ClaveTemporalPendienteError, SesionInvalidaError
+from registerdoc.services.errores import (
+    ClaveTemporalPendienteError,
+    OperacionNoPermitidaError,
+    SesionInvalidaError,
+)
 from registerdoc.services.tipos_doc import ServicioTiposDoc
 
 
@@ -67,6 +71,51 @@ def test_listar_solo_activos(servicio, crear_sesion):
 
     assert [t.nombre for t in servicio.listar(sesion, solo_activos=True)] == ["Oficio"]
     assert len(servicio.listar(sesion)) == 2
+
+
+def tipo_llamado(servicio, sesion, nombre):
+    return next(t for t in servicio.listar(sesion) if t.nombre == nombre)
+
+
+def test_desactivar_el_ultimo_tipo_activo_falla_y_no_cambia_nada(servicio, crear_sesion, conexion):
+    sesion = crear_sesion()
+    servicio.establecer_activo(sesion, tipo_llamado(servicio, sesion, "Informe").id, False)
+    oficio = tipo_llamado(servicio, sesion, "Oficio")
+
+    with pytest.raises(OperacionNoPermitidaError, match="al menos un tipo"):
+        servicio.establecer_activo(sesion, oficio.id, False)
+
+    assert nombres(conexion, solo_activos=True) == ["Oficio"]
+
+
+def test_desactivar_un_tipo_cuando_queda_otro_activo_funciona(servicio, crear_sesion, conexion):
+    sesion = crear_sesion()
+    informe = tipo_llamado(servicio, sesion, "Informe")
+
+    assert servicio.establecer_activo(sesion, informe.id, False).activo is False
+    assert nombres(conexion, solo_activos=True) == ["Oficio"]
+
+
+def test_reactivar_siempre_funciona(servicio, crear_sesion, conexion):
+    sesion = crear_sesion()
+    informe = tipo_llamado(servicio, sesion, "Informe")
+    oficio = tipo_llamado(servicio, sesion, "Oficio")
+    servicio.establecer_activo(sesion, informe.id, False)
+
+    # Reactivar uno ya activo tampoco se bloquea.
+    assert servicio.establecer_activo(sesion, oficio.id, True).activo is True
+    assert servicio.establecer_activo(sesion, informe.id, True).activo is True
+    assert nombres(conexion, solo_activos=True) == ["Informe", "Oficio"]
+
+
+def test_desactivar_un_tipo_ya_inactivo_no_cambia_nada(servicio, crear_sesion, conexion):
+    sesion = crear_sesion()
+    informe = tipo_llamado(servicio, sesion, "Informe")
+    servicio.establecer_activo(sesion, informe.id, False)
+
+    assert servicio.establecer_activo(sesion, informe.id, False).activo is False
+    assert nombres(conexion) == ["Informe", "Oficio"]
+    assert nombres(conexion, solo_activos=True) == ["Oficio"]
 
 
 def test_crear_con_nombre_repetido_falla_y_no_cambia_nada(servicio, crear_sesion, conexion):

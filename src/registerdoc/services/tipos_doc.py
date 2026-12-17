@@ -6,6 +6,7 @@ from registerdoc.repositories.errores import RegistroNoEncontradoError
 from registerdoc.repositories.tipo_doc_repositorio import TipoDocRepositorio
 from registerdoc.services.autenticacion import SesionUsuario
 from registerdoc.services.autorizacion import Autorizador
+from registerdoc.services.errores import OperacionNoPermitidaError
 
 
 class ServicioTiposDoc:
@@ -41,11 +42,20 @@ class ServicioTiposDoc:
         return cambiado
 
     def establecer_activo(self, sesion: SesionUsuario, tipo_id: int, activo: bool) -> TipoDoc:
+        """Activa o desactiva un tipo. Siempre debe quedar al menos un tipo activo.
+
+        Reactivar nunca se bloquea. Al desactivar, la comprobacion se hace despues del
+        UPDATE y dentro de la misma transaccion: si ya no queda ningun activo, el error
+        deshace el cambio, aunque otra instancia de la app haya desactivado otro tipo al
+        mismo tiempo.
+        """
         self._autorizador.exigir(sesion, Permiso.TIPO_DOC_GESTIONAR)
         actual = self._obtener(tipo_id)
         cambiado = TipoDoc(nombre=actual.nombre, activo=activo, id=actual.id)
         with self._conexion:
             self._tipos.actualizar(cambiado)
+            if actual.activo and not activo and not self._tipos.listar(solo_activos=True):
+                raise OperacionNoPermitidaError("Debe quedar al menos un tipo de documento activo.")
         return cambiado
 
     def _obtener(self, tipo_id: int) -> TipoDoc:
