@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 from typing import TYPE_CHECKING
@@ -9,12 +10,14 @@ from registerdoc.domain.permisos import Permiso, rol_tiene_permiso
 from registerdoc.repositories.documento_repositorio import FiltroDocumentos, PaginaDocumentos
 from registerdoc.ui.flujo import volver_al_inicio
 from registerdoc.ui.pantalla import Pantalla
+from registerdoc.ui.pantallas.detalle_documento import VentanaDetalleDocumento
 from registerdoc.ui.pantallas.edicion_documento import PantallaEdicionDocumento
 from registerdoc.ui.pantallas.registro_documento import PantallaRegistroDocumento
 from registerdoc.ui.presentacion_documentos import (
     ETIQUETA_TODOS,
     construir_filtro,
     fila_documento,
+    lineas_detalle,
     numero_de_fila,
     puede_anular_documento,
     puede_avanzar,
@@ -146,6 +149,8 @@ class PantallaDocumentos(Pantalla):
             )
         self._tabla.tag_configure("anulado", foreground="gray50")
         self._tabla.bind("<<TreeviewSelect>>", lambda _evento: self._actualizar_botones_de_fila())
+        self._tabla.bind("<Double-1>", self._al_doble_clic)
+        self._tabla.bind("<Return>", lambda _evento: self._al_ver())
         barra = ttk.Scrollbar(contenedor, orient="vertical", command=self._tabla.yview)
         self._tabla.configure(yscrollcommand=barra.set)
         barra.pack(side="right", fill="y")
@@ -163,6 +168,9 @@ class PantallaDocumentos(Pantalla):
             paginacion, text="Siguiente ›", command=lambda: self._ir_a(1), state="disabled"
         )
         self._siguiente.pack(side="left")
+        # Ver lo usan los tres roles: solo lee, asi que no depende de permisos de edicion.
+        self._boton_ver = ttk.Button(paginacion, text="Ver", command=self._al_ver, state="disabled")
+        self._boton_ver.pack(side="right")
 
     # --- datos ---
 
@@ -214,9 +222,10 @@ class PantallaDocumentos(Pantalla):
         return self._documentos_por_id.get(int(elegidos[0]))
 
     def _actualizar_botones_de_fila(self) -> None:
-        """Activa o desactiva Editar, Anular y Des-anular segun la fila elegida."""
+        """Activa o desactiva Ver, Editar, Anular y Des-anular segun la fila elegida."""
         elegido = self._documento_elegido()
         botones = (
+            (self._boton_ver, elegido is not None),
             (self._boton_editar, puede_editar_documento(elegido)),
             (self._boton_anular, puede_anular_documento(elegido)),
             (self._boton_des_anular, puede_des_anular_documento(elegido)),
@@ -236,6 +245,31 @@ class PantallaDocumentos(Pantalla):
         resultado = self.intentar(lambda: contexto.documentos.obtener(sesion, documento_id))
         if resultado.ok and resultado.valor is not None:
             self.app.mostrar(PantallaEdicionDocumento, documento=resultado.valor)
+
+    # --- ver ---
+
+    def _al_doble_clic(self, evento: tk.Event) -> None:
+        # Solo sobre una fila: el doble clic en un titulo de columna no abre nada.
+        if self._tabla.identify_region(evento.x, evento.y) == "cell":
+            self._al_ver()
+
+    def _al_ver(self) -> None:
+        elegido = self._documento_elegido()
+        if elegido is None or elegido.id is None:
+            return
+        documento_id = elegido.id
+        contexto = self.app.contexto
+        sesion = contexto.exigir_sesion()
+        # Se vuelve a leer: asi se ve lo que hay ahora en la base y no lo que se vio al cargar.
+        resultado = self.intentar(lambda: contexto.documentos.detalle(sesion, documento_id))
+        if not resultado.ok or resultado.valor is None:
+            return
+        ventana = VentanaDetalleDocumento(self.app, lineas_detalle(resultado.valor))
+        self.wait_window(ventana)  # espera a que se cierre la ventana modal
+        # La tabla no se recargo, asi que la fila sigue elegida; se le devuelve el foco.
+        # Si la aplicacion se cerro con el detalle abierto, ya no hay tabla: no se hace nada.
+        with contextlib.suppress(tk.TclError):
+            self._tabla.focus_set()
 
     # --- anulacion ---
 
